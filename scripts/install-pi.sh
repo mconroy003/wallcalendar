@@ -90,6 +90,7 @@ EOF
 
 # --- 5. Kiosk browser ---------------------------------------------------
 echo "==> Installing the kiosk service"
+RUN_UID="$(id -u "$RUN_USER")"
 sudo tee /etc/systemd/system/wall-calendar-kiosk.service > /dev/null <<EOF
 [Unit]
 Description=Wall calendar Chromium kiosk
@@ -100,19 +101,10 @@ Wants=wall-calendar-web.service
 Type=simple
 User=${RUN_USER}
 Environment=DISPLAY=:0
-Environment=WAYLAND_DISPLAY=wayland-1
-Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=XDG_RUNTIME_DIR=/run/user/${RUN_UID}
+Environment=CHROMIUM_BIN=${CHROMIUM_BIN}
 ExecStartPre=/bin/sleep 8
-ExecStart=${CHROMIUM_BIN} \\
-  --kiosk \\
-  --noerrdialogs \\
-  --disable-infobars \\
-  --disable-session-crashed-bubble \\
-  --disable-features=TranslateUI \\
-  --check-for-update-interval=31536000 \\
-  --autoplay-policy=no-user-gesture-required \\
-  --start-fullscreen \\
-  http://localhost:4173
+ExecStart=${PROJECT_DIR}/scripts/kiosk-launch.sh
 Restart=always
 RestartSec=10
 
@@ -120,15 +112,60 @@ RestartSec=10
 WantedBy=graphical.target
 EOF
 
-# --- 6. Cron: calendar sync + screen power ------------------------------
+# --- 6. Sync job (systemd timer) + nightly update (cron) ---------------
+# The sync job runs every 30s, well under cron's 1-minute granularity, so
+# it's a systemd service + timer instead. That also means a slow run just
+# pushes the next one back rather than piling up overlapping cron jobs.
 echo "==> Scheduling the sync job"
-CRON_SYNC="*/10 * * * * cd ${PROJECT_DIR}/sync && ./.venv/bin/python sync_calendars.py >> ${RUN_HOME}/wall-calendar-sync.log 2>&1"
+sudo tee /etc/systemd/system/wall-calendar-sync.service > /dev/null <<EOF
+[Unit]
+Description=Wall calendar sync (Google two-way + ICS + email)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=${RUN_USER}
+WorkingDirectory=${PROJECT_DIR}/sync
+ExecStart=${PROJECT_DIR}/sync/.venv/bin/python sync_calendars.py
+EOF
+
+sudo tee /etc/systemd/system/wall-calendar-sync.timer > /dev/null <<'EOF'
+[Unit]
+Description=Run the wall calendar sync every 30 seconds
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=30s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
+EOF
+
+echo "==> Scheduling the nightly update"
 CRON_UPDATE="30 4 * * * ${PROJECT_DIR}/scripts/update.sh >> ${RUN_HOME}/wall-calendar-update.log 2>&1"
 
 ( crontab -u "$RUN_USER" -l 2>/dev/null | grep -v 'sync_calendars.py' | grep -v 'wall-calendar/scripts/update.sh' ; \
-  echo "$CRON_SYNC" ; echo "$CRON_UPDATE" ) | crontab -u "$RUN_USER" -
+  echo "$CRON_UPDATE" ) | crontab -u "$RUN_USER" -
 
-# --- 7. Disable screen blanking ----------------------------------------
+# --- 7. labwc window rule: hide the kiosk window's titlebar ------------
+# The kiosk runs via `chromium --app=` (see kiosk-launch.sh) rather than
+# --kiosk/--start-fullscreen, because labwc doesn't render the on-screen
+# keyboard's overlay over a true fullscreen surface. --app= mode leaves a
+# small titlebar, which this rule suppresses. Window rules are matched by
+# app_id, which Chromium synthesizes for --app= windows from the URL --
+# confirmed via WAYLAND_DEBUG=1 rather than assumed.
+LABWC_RC="${RUN_HOME}/.config/labwc/rc.xml"
+if [ -f "$LABWC_RC" ] && ! grep -q 'chrome-localhost' "$LABWC_RC"; then
+  echo "==> Adding labwc window rule to hide the kiosk titlebar"
+  sed -i 's#</openbox_config>#\t<windowRules>\n\t\t<windowRule identifier="chrome-localhost*" serverDecoration="no" />\n\t</windowRules>\n</openbox_config>#' "$LABWC_RC"
+  echo "!! labwc window rules don'\''t hot-reload on this version -- reboot the Pi to apply it."
+elif [ ! -f "$LABWC_RC" ]; then
+  echo "!! No labwc config found at ${LABWC_RC} -- skipping titlebar rule (add it manually if you want the kiosk window's titlebar hidden)."
+fi
+
+# --- 8. Disable screen blanking ----------------------------------------
 echo "==> Disabling screen blanking"
 mkdir -p "${RUN_HOME}/.config/autostart"
 cat > "${RUN_HOME}/.config/autostart/disable-blanking.desktop" <<EOF
@@ -139,11 +176,12 @@ Exec=/bin/bash -c "xset s off; xset -dpms; xset s noblank; unclutter -idle 0.5 -
 X-GNOME-Autostart-enabled=true
 EOF
 
-# --- 8. Start it up -----------------------------------------------------
+# --- 9. Start it up -----------------------------------------------------
 sudo systemctl daemon-reload
-sudo systemctl enable wall-calendar-web.service wall-calendar-kiosk.service
+sudo systemctl enable wall-calendar-web.service wall-calendar-kiosk.service wall-calendar-sync.timer
 sudo systemctl restart wall-calendar-web.service
 sudo systemctl restart wall-calendar-kiosk.service
+sudo systemctl restart wall-calendar-sync.timer
 
 chmod +x "$PROJECT_DIR/scripts/"*.sh
 
@@ -158,6 +196,6 @@ Next:
        sudo systemctl status wall-calendar-kiosk
   3. Logs:
        journalctl -u wall-calendar-kiosk -f
-       tail -f ~/wall-calendar-sync.log
+       journalctl -u wall-calendar-sync -f
 
 DONE

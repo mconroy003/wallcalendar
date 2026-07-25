@@ -154,6 +154,12 @@ create table devices (
   last_seen_at timestamptz
 );
 
+-- Tables aren't in the realtime publication by default. Without this, every
+-- write (deleting an event, checking off a list item...) succeeds but the
+-- app has no way to hear about it and the UI just sits there unchanged.
+alter publication supabase_realtime add table
+  events, tasks, task_completions, lists, list_items, settings, people, calendar_sources;
+
 -- === Row Level Security ===
 -- Every table is scoped to households the logged-in user belongs to.
 -- 'view' role can read everything but the app UI should hide edit controls;

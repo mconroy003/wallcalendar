@@ -145,7 +145,8 @@ export function useCalendarData() {
       source_id: writableSource?.id ?? null,
       sync_state: writableSource ? 'pending_create' : 'local',
     })
-  }, [demoMode, writableSource])
+    await loadAll()
+  }, [demoMode, writableSource, loadAll])
 
   const updateEvent = useCallback(async (input) => {
     if (demoMode) {
@@ -170,7 +171,8 @@ export function useCalendarData() {
       person_id: input.person_id,
       sync_state: nextState,
     }).eq('id', input.id)
-  }, [demoMode])
+    await loadAll()
+  }, [demoMode, loadAll])
 
   const deleteEvent = useCallback(async (event) => {
     if (demoMode) {
@@ -180,11 +182,12 @@ export function useCalendarData() {
     // Never synced anywhere, so nothing to tell Google about.
     if (event.sync_state === 'local' || event.sync_state === 'pending_create') {
       await supabase.from('events').delete().eq('id', event.id)
-      return
+    } else {
+      // Tombstone it -- the sync job deletes it on Google, then drops the row.
+      await supabase.from('events').update({ sync_state: 'pending_delete' }).eq('id', event.id)
     }
-    // Tombstone it -- the sync job deletes it on Google, then drops the row.
-    await supabase.from('events').update({ sync_state: 'pending_delete' }).eq('id', event.id)
-  }, [demoMode])
+    await loadAll()
+  }, [demoMode, loadAll])
 
   const toggleTaskCompletion = useCallback(async (taskId, forDate, personId) => {
     const existing = taskCompletions.find(c => c.task_id === taskId && c.for_date === forDate)
@@ -199,7 +202,8 @@ export function useCalendarData() {
     } else {
       await supabase.from('task_completions').insert({ task_id: taskId, for_date: forDate, completed_by: personId })
     }
-  }, [demoMode, taskCompletions])
+    await loadAll()
+  }, [demoMode, taskCompletions, loadAll])
 
   const toggleListItem = useCallback(async (item) => {
     if (demoMode) {
@@ -210,7 +214,8 @@ export function useCalendarData() {
       return
     }
     await supabase.from('list_items').update({ done: !item.done }).eq('id', item.id)
-  }, [demoMode])
+    await loadAll()
+  }, [demoMode, loadAll])
 
   const addListItem = useCallback(async (listId, text) => {
     if (demoMode) {
@@ -220,7 +225,8 @@ export function useCalendarData() {
       return
     }
     await supabase.from('list_items').insert({ list_id: listId, text, done: false })
-  }, [demoMode])
+    await loadAll()
+  }, [demoMode, loadAll])
 
   const updateListItem = useCallback(async (itemId, patch) => {
     if (demoMode) {
@@ -231,7 +237,8 @@ export function useCalendarData() {
       return
     }
     await supabase.from('list_items').update(patch).eq('id', itemId)
-  }, [demoMode])
+    await loadAll()
+  }, [demoMode, loadAll])
 
   const deleteListItem = useCallback(async (itemId) => {
     if (demoMode) {
@@ -239,7 +246,8 @@ export function useCalendarData() {
       return
     }
     await supabase.from('list_items').delete().eq('id', itemId)
-  }, [demoMode])
+    await loadAll()
+  }, [demoMode, loadAll])
 
   const addTask = useCallback(async ({ title, person_id, recurrence }) => {
     if (demoMode) {
@@ -249,7 +257,8 @@ export function useCalendarData() {
     await supabase.from('tasks').insert({
       household_id: HOUSEHOLD_ID, title, person_id, recurrence, active: true,
     })
-  }, [demoMode])
+    await loadAll()
+  }, [demoMode, loadAll])
 
   const updateTask = useCallback(async (taskId, patch) => {
     if (demoMode) {
@@ -257,7 +266,8 @@ export function useCalendarData() {
       return
     }
     await supabase.from('tasks').update(patch).eq('id', taskId)
-  }, [demoMode])
+    await loadAll()
+  }, [demoMode, loadAll])
 
   const deleteTask = useCallback(async (taskId) => {
     if (demoMode) {
@@ -267,7 +277,37 @@ export function useCalendarData() {
     // Soft delete -- keeps historical completions intact rather than
     // cascading them away.
     await supabase.from('tasks').update({ active: false }).eq('id', taskId)
-  }, [demoMode])
+    await loadAll()
+  }, [demoMode, loadAll])
+
+  const addPerson = useCallback(async ({ name, color }) => {
+    if (demoMode) {
+      setPeople(prev => [...prev, { id: `local-${Date.now()}`, name, color }])
+      return
+    }
+    await supabase.from('people').insert({ household_id: HOUSEHOLD_ID, name, color })
+    await loadAll()
+  }, [demoMode, loadAll])
+
+  const updatePerson = useCallback(async (personId, patch) => {
+    if (demoMode) {
+      setPeople(prev => prev.map(p => p.id === personId ? { ...p, ...patch } : p))
+      return
+    }
+    await supabase.from('people').update(patch).eq('id', personId)
+    await loadAll()
+  }, [demoMode, loadAll])
+
+  const deletePerson = useCallback(async (personId) => {
+    if (demoMode) {
+      setPeople(prev => prev.filter(p => p.id !== personId))
+      return
+    }
+    // Events/tasks referencing this person just lose the reference
+    // (person_id -> set null via the FK) rather than being deleted too.
+    await supabase.from('people').delete().eq('id', personId)
+    await loadAll()
+  }, [demoMode, loadAll])
 
   return {
     people, events, tasks, taskCompletions, lists, sources, loading, demoMode,
@@ -275,5 +315,6 @@ export function useCalendarData() {
     addEvent, updateEvent, deleteEvent,
     toggleTaskCompletion, addTask, updateTask, deleteTask,
     toggleListItem, addListItem, updateListItem, deleteListItem, dateKey,
+    addPerson, updatePerson, deletePerson,
   }
 }

@@ -104,7 +104,10 @@ would otherwise lose to a stale copy coming back from Google.
 
 Practically that means an event you add here shows up in Google (and therefore
 on every device already subscribed to that calendar) within one sync cycle,
-default 10 minutes. Add `*/2` to cron instead of `*/10` if that feels slow.
+every 30 seconds by default. Change `OnUnitActiveSec` in
+`/etc/systemd/system/wall-calendar-sync.timer` if you want it slower (kinder
+to the Google API quota, though at 30s you're nowhere near the default daily
+limit for a single household).
 
 **Read-only calendars.** Any source with `writable = false` -- a work Outlook
 feed, a school calendar, your spouse's shared iCloud -- still flows in, but the
@@ -131,7 +134,7 @@ values ('<household-id>', '<person-id>', 'Mason work', 'ics', 'https://...ics');
 
 Re-run `./.venv/bin/python sync_calendars.py` and you should see
 `[ok] Mason work: N events`. Refresh the frontend -- real events appear.
-Sync runs every 10 minutes once installed on the Pi.
+Sync runs every 30 seconds once installed on the Pi (`wall-calendar-sync.timer`).
 
 **Email-to-calendar** is optional: set `IMAP_*` in `sync/.env` to a dedicated
 inbox (use an app password, not your real one). Forward any invite there and
@@ -156,15 +159,16 @@ chmod +x scripts/*.sh
 ```
 
 That installs Chromium, builds the frontend, creates the Python venv, sets up
-two systemd services (static server on :4173 + kiosk browser), schedules the
-sync and update cron jobs, and disables screen blanking.
+three systemd services (static server on :4173, kiosk browser, and a sync
+timer that runs every 30s), schedules the nightly update cron job, and
+disables screen blanking.
 
 Check it:
 
 ```bash
 sudo systemctl status wall-calendar-kiosk
 journalctl -u wall-calendar-kiosk -f
-tail -f ~/wall-calendar-sync.log
+journalctl -u wall-calendar-sync -f
 ```
 
 ### 6. Screen config for the ROADOM 10.1"
@@ -243,12 +247,12 @@ Then use the share panel (the up-arrow icon in the header).
 - Recurring events are expanded by the sync job into a fixed window (30 days
   back, 365 forward). Events beyond that window won't appear until a later
   sync run catches up.
-- Changes you make here take up to one sync cycle (default 10 min) to reach
+- Changes you make here take up to one sync cycle (default 30s) to reach
   Google. The wall display and your phone PWA update instantly via Realtime;
   it's only the Google round-trip that lags.
 - Conflict handling is last-writer-wins, with the local push running first.
   If you edit the same event on the wall and on your phone's Google Calendar
-  within the same 10-minute window, the wall's version wins. Fine for a family
+  within the same sync cycle, the wall's version wins. Fine for a family
   calendar, not something to build a shared work calendar on.
 - Recurring events are expanded into individual occurrences, so editing one
   edits just that occurrence, not the series. Edit the series in Google.

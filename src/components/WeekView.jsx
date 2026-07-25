@@ -1,37 +1,126 @@
+import { useEffect, useRef } from 'react'
 import { useDragScroll } from '../hooks/useDragScroll'
+
+const HOUR_HEIGHT = 48 // px per hour row in the scrollable grid
+const SCROLL_TO_HOUR = 7 // land on 7am rather than midnight when the grid opens
+const SLOT_SNAP_MINUTES = 15 // tapping empty grid space rounds to this
+
+const HOUR_LABELS = Array.from({ length: 24 }, (_, h) => {
+  if (h === 0) return '12 AM'
+  if (h === 12) return '12 PM'
+  return h < 12 ? `${h} AM` : `${h - 12} PM`
+})
 
 function personColor(people, personId) {
   return people.find(p => p.id === personId)?.color || '#70757a'
+}
+
+function minutesSinceMidnight(date) {
+  return date.getHours() * 60 + date.getMinutes()
 }
 
 function timeLabel(iso) {
   return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
-function WeekColumn({ day, events, people, onDayTap, onEventTap }) {
-  const scrollRef = useDragScroll('y')
-  const dayEvents = events
-    .filter(e => new Date(e.start_time).toDateString() === day.toDateString())
-    .sort((a, b) => new Date(a.start_time) - new Date(b.start_time))
-  const isToday = day.toDateString() === new Date().toDateString()
+// Groups events into overlap clusters, then greedily assigns each a column
+// within its cluster so overlapping events sit side by side instead of on
+// top of each other, the way Google Calendar lays out a busy day.
+function layoutColumns(items) {
+  const sorted = [...items].sort((a, b) => a.start - b.start)
+  const clusters = []
+  let current = []
+  let clusterEnd = -Infinity
+  for (const item of sorted) {
+    if (current.length && item.start >= clusterEnd) {
+      clusters.push(current)
+      current = []
+      clusterEnd = -Infinity
+    }
+    current.push(item)
+    clusterEnd = Math.max(clusterEnd, item.end)
+  }
+  if (current.length) clusters.push(current)
+
+  const placed = []
+  for (const cluster of clusters) {
+    const columnEnds = []
+    const withCol = cluster.map(item => {
+      let col = columnEnds.findIndex(end => end <= item.start)
+      if (col === -1) {
+        col = columnEnds.length
+        columnEnds.push(item.end)
+      } else {
+        columnEnds[col] = item.end
+      }
+      return { ...item, col }
+    })
+    const cols = columnEnds.length
+    for (const item of withCol) placed.push({ ...item, cols })
+  }
+  return placed
+}
+
+function DayColumn({ day, events, people, isToday, onSlotTap, onEventTap }) {
+  const allDayEvents = events.filter(e => e.all_day)
+  const timedEvents = events
+    .filter(e => !e.all_day)
+    .map(e => {
+      const start = minutesSinceMidnight(new Date(e.start_time))
+      const rawEnd = e.end_time ? minutesSinceMidnight(new Date(e.end_time)) : start + 30
+      // Clamp events that run past midnight (or have a bad/zero duration) so
+      // they still render as a sane block within this one day's grid.
+      const end = Math.max(rawEnd > start ? rawEnd : start + 30, start + 15)
+      return { event: e, start, end: Math.min(end, 24 * 60) }
+    })
+  const laidOut = layoutColumns(timedEvents)
+
+  function handleGridClick(e) {
+    if (e.target !== e.currentTarget) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const rawMinutes = ((e.clientY - rect.top) / HOUR_HEIGHT) * 60
+    const snapped = Math.round(rawMinutes / SLOT_SNAP_MINUTES) * SLOT_SNAP_MINUTES
+    const tapped = new Date(day)
+    tapped.setHours(0, Math.max(0, Math.min(snapped, 23 * 60 + 45)), 0, 0)
+    onSlotTap(tapped)
+  }
 
   return (
-    <div className="week-col">
-      <div className={`week-col-header${isToday ? ' today' : ''}`} onClick={() => onDayTap(day)}>
-        <span className="week-col-dow">{day.toLocaleDateString([], { weekday: 'short' })}</span>
-        <span className="week-col-date">{day.getDate()}</span>
-      </div>
-      <div className="week-col-events drag-scroll" ref={scrollRef}>
-        {dayEvents.length === 0 && <div className="week-col-empty">No events</div>}
-        {dayEvents.map(ev => (
+    <div className="day-col">
+      {allDayEvents.length > 0 && (
+        <div className="day-col-allday">
+          {allDayEvents.map(ev => (
+            <div
+              key={ev.id}
+              className="day-event-chip"
+              style={{ background: personColor(people, ev.person_id) }}
+              onClick={e => onEventTap(ev, e)}
+            >
+              {ev.title}
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="day-col-grid" style={{ height: HOUR_HEIGHT * 24 }} onClick={handleGridClick}>
+        {HOUR_LABELS.map((_, h) => (
+          <div key={h} className="day-col-hour-line" style={{ top: h * HOUR_HEIGHT }} />
+        ))}
+        {isToday && <NowLine />}
+        {laidOut.map(({ event, start, end, col, cols }) => (
           <div
-            key={ev.id}
-            className="week-event-card"
-            style={{ borderLeftColor: personColor(people, ev.person_id) }}
-            onClick={(e) => onEventTap?.(ev, e)}
+            key={event.id}
+            className="day-event-block"
+            style={{
+              top: (start / 60) * HOUR_HEIGHT,
+              height: Math.max(((end - start) / 60) * HOUR_HEIGHT - 2, 20),
+              left: `${(col / cols) * 100}%`,
+              width: `${100 / cols}%`,
+              borderLeftColor: personColor(people, event.person_id),
+            }}
+            onClick={e => onEventTap(event, e)}
           >
-            <div className="week-event-time">{ev.all_day ? 'All day' : timeLabel(ev.start_time)}</div>
-            <div className="week-event-title">{ev.title}</div>
+            <div className="day-event-title">{event.title}</div>
+            <div className="day-event-time">{timeLabel(event.start_time)}</div>
           </div>
         ))}
       </div>
@@ -39,16 +128,69 @@ function WeekColumn({ day, events, people, onDayTap, onEventTap }) {
   )
 }
 
-export default function WeekView({ days, events, people, onDayTap, onEventTap }) {
+function NowLine() {
+  const now = new Date()
+  const top = (minutesSinceMidnight(now) / 60) * HOUR_HEIGHT
   return (
-    <div className="week-view" style={{ gridTemplateColumns: `repeat(${days.length}, 1fr)` }}>
-      {days.map(day => (
-        <WeekColumn
-          key={day.toISOString()}
-          day={day} events={events} people={people}
-          onDayTap={onDayTap} onEventTap={onEventTap}
-        />
-      ))}
+    <div className="now-line" style={{ top }}>
+      <span className="now-dot" />
+    </div>
+  )
+}
+
+export default function WeekView({ days, events, people, onDayTap, onEventTap }) {
+  const scrollRef = useDragScroll('y')
+  const today = new Date()
+
+  useEffect(() => {
+    const el = scrollRef.current
+    if (el) el.scrollTop = SCROLL_TO_HOUR * HOUR_HEIGHT
+  }, [])
+
+  return (
+    <div className="hour-grid-view">
+      <div className="hour-grid-headers">
+        <div className="hour-gutter-spacer" />
+        {days.map(day => {
+          const isToday = day.toDateString() === today.toDateString()
+          return (
+            <div
+              key={day.toISOString()}
+              className={`week-col-header${isToday ? ' today' : ''}`}
+              onClick={() => onDayTap(day)}
+            >
+              <span className="week-col-dow">{day.toLocaleDateString([], { weekday: 'short' })}</span>
+              <span className="week-col-date">{day.getDate()}</span>
+            </div>
+          )
+        })}
+      </div>
+      <div className="hour-grid-scroll drag-scroll" ref={scrollRef}>
+        <div className="hour-gutter">
+          {HOUR_LABELS.map((label, h) => (
+            <div key={h} className="hour-gutter-label" style={{ top: h * HOUR_HEIGHT }}>
+              {label}
+            </div>
+          ))}
+        </div>
+        {days.map(day => {
+          const dayEvents = events.filter(e => {
+            const start = new Date(e.all_day ? e.start_time : e.start_time)
+            return start.toDateString() === day.toDateString()
+          })
+          return (
+            <DayColumn
+              key={day.toISOString()}
+              day={day}
+              events={dayEvents}
+              people={people}
+              isToday={day.toDateString() === today.toDateString()}
+              onSlotTap={onDayTap}
+              onEventTap={onEventTap}
+            />
+          )
+        })}
+      </div>
     </div>
   )
 }

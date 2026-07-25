@@ -53,6 +53,7 @@ export default function App() {
     sources, addEvent, updateEvent, deleteEvent,
     toggleTaskCompletion, addTask, updateTask, deleteTask,
     toggleListItem, addListItem, updateListItem, deleteListItem,
+    addPerson, updatePerson, deletePerson,
   } = useCalendarData()
   const { settings, save: saveSettings } = useSettings()
   const asleep = useSleepMode(settings.sleep_start, settings.sleep_end)
@@ -274,6 +275,10 @@ export default function App() {
             return match
           }}
           onClose={() => setActivePanel(null)}
+          people={people}
+          onAddPerson={addPerson}
+          onUpdatePerson={updatePerson}
+          onDeletePerson={deletePerson}
         />
       )}
       {activePanel === 'share' && (

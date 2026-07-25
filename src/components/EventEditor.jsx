@@ -18,6 +18,14 @@ function apply12Hour(date, t) {
   return next
 }
 
+// A plain day (from the month grid, or the header "+" button before any
+// slot exists) has no meaningful time-of-day, so it's midnight. A tap on a
+// specific hour row in the Day/Week grid carries a real time and should
+// seed the pickers with it instead of the generic 9-10am default.
+function hasTimeOfDay(d) {
+  return d.getHours() !== 0 || d.getMinutes() !== 0
+}
+
 /**
  * Create/edit/delete an event.
  *
@@ -34,10 +42,14 @@ export default function EventEditor({ event, day, people, readOnly, onCancel, on
   const [allDay, setAllDay] = useState(event?.all_day ?? false)
   const [date, setDate] = useState(initialStart)
   const [startTime, setStartTime] = useState(
-    event && !event.all_day ? to12Hour(initialStart) : { hour: 9, minute: 0, period: 'AM' }
+    event && !event.all_day ? to12Hour(initialStart)
+      : hasTimeOfDay(day) ? to12Hour(day)
+      : { hour: 9, minute: 0, period: 'AM' }
   )
   const [endTime, setEndTime] = useState(
-    initialEnd && !event?.all_day ? to12Hour(initialEnd) : { hour: 10, minute: 0, period: 'AM' }
+    initialEnd && !event?.all_day ? to12Hour(initialEnd)
+      : (!event && hasTimeOfDay(day)) ? to12Hour(new Date(day.getTime() + 60 * 60 * 1000))
+      : { hour: 10, minute: 0, period: 'AM' }
   )
   const [location, setLocation] = useState(event?.location || '')
   const [personId, setPersonId] = useState(event?.person_id ?? people[0]?.id ?? null)
@@ -128,15 +140,16 @@ export default function EventEditor({ event, day, people, readOnly, onCancel, on
           {people.length > 0 && (
             <>
               <label className="field-label">Who</label>
-              <div className="color-row">
+              <div className="who-row">
                 {people.map(p => (
                   <button
                     key={p.id} type="button"
-                    className={`color-dot ${personId === p.id ? 'selected' : ''}`}
-                    style={{ background: p.color }}
+                    className={`who-chip ${personId === p.id ? 'selected' : ''}`}
                     onClick={() => !readOnly && setPersonId(p.id)}
-                    aria-label={p.name}
-                  />
+                  >
+                    <span className="who-dot" style={{ background: p.color }} />
+                    {p.name}
+                  </button>
                 ))}
               </div>
             </>

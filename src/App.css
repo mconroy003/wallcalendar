@@ -247,6 +247,38 @@
   border-color: var(--text);
 }
 
+.who-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.who-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 20px;
+  border: 2px solid var(--border);
+  background: var(--panel-alt);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.who-chip.selected {
+  border-color: var(--today-blue);
+  background: var(--panel);
+}
+
+.who-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
 .modal-actions {
   display: flex;
   gap: 10px;
@@ -358,25 +390,8 @@
   color: var(--text-muted);
 }
 
-/* Week / Day view */
-.week-view {
-  flex: 1;
-  display: grid;
-  gap: 1px;
-  background: var(--border);
-  margin: 0 24px 12px;
-  border: 1px solid var(--border);
-  min-height: 0;
-  overflow: hidden;
-}
-
-.week-col {
-  background: #fff;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
+/* Day/Week header row -- shared between the hour grid and (via
+   week-col-empty) a few unrelated "nothing here" placeholders. */
 .week-col-header {
   padding: 8px;
   text-align: center;
@@ -409,15 +424,6 @@
   margin-top: 2px;
 }
 
-.week-col-events {
-  flex: 1;
-  overflow-y: auto;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
 .week-col-empty {
   font-size: 11px;
   color: var(--text-faint);
@@ -425,22 +431,140 @@
   padding: 12px 4px;
 }
 
-.week-event-card {
+/* Hour-grid Day/Week view -- events positioned by actual time, like Google
+   Calendar, instead of a flat list per day. See WeekView.jsx. */
+.hour-grid-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  margin: 0 24px 12px;
+  border: 1px solid var(--border);
+  min-height: 0;
+  background: #fff;
+}
+
+.hour-grid-headers {
+  display: flex;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.hour-gutter-spacer {
+  width: 44px;
+  flex-shrink: 0;
+}
+
+.hour-grid-headers .week-col-header {
+  flex: 1;
+  min-width: 0;
+}
+
+.hour-grid-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  cursor: grab;
+}
+
+.hour-gutter {
+  position: relative;
+  width: 44px;
+  flex-shrink: 0;
+}
+
+.hour-gutter-label {
+  position: absolute;
+  right: 6px;
+  transform: translateY(-50%);
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.day-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+}
+
+.day-col-allday {
+  flex-shrink: 0;
+  padding: 3px 4px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.day-event-chip {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: #fff;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.day-col-grid {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.day-col-hour-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--border);
+}
+
+.day-event-block {
+  position: absolute;
   background: var(--panel-alt);
   border-left: 3px solid var(--today-blue);
   border-radius: 4px;
-  padding: 4px 6px;
+  padding: 3px 5px;
+  overflow: hidden;
+  cursor: pointer;
+  box-sizing: border-box;
 }
 
-.week-event-time {
+.day-event-title {
+  font-size: 11.5px;
+  color: var(--text);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.day-event-time {
   font-size: 10px;
   color: var(--text-muted);
 }
 
-.week-event-title {
-  font-size: 12px;
-  color: var(--text);
-  font-weight: 500;
+.now-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--red);
+  z-index: 5;
+}
+
+.now-dot {
+  position: absolute;
+  left: -4px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--red);
 }
 
 /* Schedule view */
@@ -869,49 +993,70 @@ select.field {
   color: #fff;
 }
 
-/* Time picker -- three independently scrollable columns, touch-scrollable
-   by default since they're just overflow-y:auto containers. */
-.picker-time {
+/* Time picker -- native iOS/Android-style wheels (see TimePicker.jsx): a
+   fixed selection band across the middle, rows fading toward the top/
+   bottom edges, momentum scroll-snap settling on a row. */
+.wheel-group {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
+  height: 180px;
   margin-bottom: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-alt);
 }
 
-.picker-time-sep {
-  font-size: 16px;
+.wheel-band {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 72px;
+  height: 36px;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 6px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.wheel-sep {
+  font-size: 18px;
   color: var(--text-muted);
-  padding-bottom: 2px;
+  z-index: 1;
 }
 
-.picker-time-col {
+.wheel-col {
   flex: 1;
-  height: 132px;
+  height: 180px;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--panel-alt);
-  scroll-snap-type: y proximity;
+  scroll-snap-type: y mandatory;
+  position: relative;
+  z-index: 1;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 32%, black 68%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, black 32%, black 68%, transparent 100%);
 }
 
-.picker-time-row {
+.wheel-row {
   display: block;
   width: 100%;
   border: none;
   background: transparent;
-  color: var(--text);
-  font-size: 14px;
-  padding: 10px 0;
+  color: var(--text-muted);
+  font-size: 15px;
   text-align: center;
   scroll-snap-align: center;
+  transition: color 0.15s ease, font-weight 0.15s ease;
 }
 
-.picker-time-row.picker-time-selected {
-  background: var(--today-blue);
-  color: #fff;
-  font-weight: 500;
+.wheel-row.selected {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
 }
 
 /* Task / list row edit + delete */
@@ -943,6 +1088,31 @@ select.field {
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
+}
+
+.person-color-input {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.person-color-input::-webkit-color-swatch-wrapper {
+  padding: 2px;
+}
+
+.person-color-input::-webkit-color-swatch {
+  border-radius: 50%;
+  border: none;
+}
+
+.person-color-input:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .list-add-row-stacked .field {

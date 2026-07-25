@@ -103,15 +103,16 @@ export default function TasksPanel({
               onKeyDown={e => e.key === 'Enter' && submitAdd()}
             />
             {people.length > 0 && (
-              <div className="color-row">
+              <div className="who-row">
                 {people.map(p => (
                   <button
                     key={p.id} type="button"
-                    className={`color-dot ${newPerson === p.id ? 'selected' : ''}`}
-                    style={{ background: p.color }}
+                    className={`who-chip ${newPerson === p.id ? 'selected' : ''}`}
                     onClick={() => setNewPerson(p.id)}
-                    aria-label={p.name}
-                  />
+                  >
+                    <span className="who-dot" style={{ background: p.color }} />
+                    {p.name}
+                  </button>
                 ))}
               </div>
             )}

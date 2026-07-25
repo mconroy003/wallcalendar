@@ -175,7 +175,11 @@ def pull_remote(supabase, household_id, source):
     else:
         params["timeMin"] = (datetime.now(timezone.utc) - timedelta(days=WINDOW_PAST_DAYS)).isoformat()
         params["timeMax"] = (datetime.now(timezone.utc) + timedelta(days=WINDOW_FUTURE_DAYS)).isoformat()
-        params["orderBy"] = "startTime"
+        # No orderBy: Google's API never issues a nextSyncToken on a request
+        # that specifies one, so setting it here would mean every run redoes
+        # a full 30-day-back/365-day-forward window pull forever instead of
+        # ever switching to a cheap incremental sync. Nothing downstream
+        # depends on pull order.
 
     page_token = None
     next_sync_token = None
@@ -211,21 +215,37 @@ def pull_remote(supabase, household_id, source):
                 continue
 
             # Don't clobber a local edit that hasn't been pushed yet.
-            existing = (
+            #
+            # Deliberately not using .maybe_single() here: in supabase-py
+            # 2.31.0, .execute() on a .maybe_single() query returns None
+            # (not a response object with .data = None) when zero rows
+            # match, which crashed this on every event that didn't already
+            # have a local row -- i.e. every event pulled from Google that
+            # wasn't created here first. That's the common case, so pulling
+            # anything down from Google failed on the first unseen event.
+            existing_rows = (
                 supabase.table("events")
                 .select("id, sync_state")
                 .eq("source_id", source["id"])
                 .eq("google_event_id", item["id"])
-                .maybe_single()
+                .limit(1)
                 .execute()
                 .data
             )
+            existing = existing_rows[0] if existing_rows else None
             if existing and existing["sync_state"] != "synced":
                 continue
 
-            supabase.table("events").upsert(
-                row, on_conflict="source_id,google_event_id"
-            ).execute()
+            # Not using .upsert(on_conflict=...) here: the DB's unique index
+            # on (source_id, google_event_id) is partial (excludes NULLs),
+            # and Postgres won't use a partial index as an ON CONFLICT
+            # arbiter unless the predicate is repeated in the upsert itself,
+            # which postgrest-py has no way to express. We already looked
+            # the row up above, so just branch on it directly.
+            if existing:
+                supabase.table("events").update(row).eq("id", existing["id"]).execute()
+            else:
+                supabase.table("events").insert(row).execute()
             pulled += 1
 
         page_token = resp.get("nextPageToken")
