@@ -139,8 +139,15 @@ it lands on the calendar on the next sync.
 
 ### 5. Deploy to the Pi
 
-Copy the whole folder to the Pi (drag-and-drop over SMB, `scp -r`, or
-`git clone` if you push it somewhere), then:
+Clone your repo directly onto the Pi:
+
+```bash
+git clone https://github.com/mconroy003/wallcalendar.git wall-calendar
+cd wall-calendar
+```
+
+This is what makes `scripts/update.sh` work later -- it does `git pull`, so
+the Pi can pull your future pushes without you touching it again. Then:
 
 ```bash
 cd wall-calendar
