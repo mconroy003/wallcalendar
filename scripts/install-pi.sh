@@ -165,6 +165,27 @@ elif [ ! -f "$LABWC_RC" ]; then
   echo "!! No labwc config found at ${LABWC_RC} -- skipping titlebar rule (add it manually if you want the kiosk window's titlebar hidden)."
 fi
 
+# Without --kiosk/--start-fullscreen (see kiosk-launch.sh above), labwc's
+# desktop taskbar (wf-panel-pi) is no longer suppressed either, so a plain
+# reboot after this install would show it above the calendar. This is a
+# single-purpose kiosk box, not a general desktop, so drop the taskbar (and
+# desktop-icon manager) from autostart -- but keep kanshi (output config)
+# and lxsession-xdg-autostart, since that's what launches the on-screen
+# keyboard. A user-level autostart file fully replaces the system default
+# at /etc/xdg/labwc/autostart rather than layering on top of it, so it has
+# to repeat the lines we're keeping, not just the one we're dropping.
+LABWC_AUTOSTART="${RUN_HOME}/.config/labwc/autostart"
+if [ ! -f "$LABWC_AUTOSTART" ]; then
+  echo "==> Hiding the desktop taskbar for kiosk mode"
+  mkdir -p "${RUN_HOME}/.config/labwc"
+  cat > "$LABWC_AUTOSTART" <<'EOF'
+/usr/bin/lwrespawn /usr/bin/pcmanfm-pi &
+/usr/bin/kanshi &
+/usr/bin/lxsession-xdg-autostart
+EOF
+  chmod +x "$LABWC_AUTOSTART"
+fi
+
 # --- 8. Disable screen blanking ----------------------------------------
 echo "==> Disabling screen blanking"
 mkdir -p "${RUN_HOME}/.config/autostart"
