@@ -1,8 +1,11 @@
+import { useDragScroll } from '../hooks/useDragScroll'
+
 function personColor(people, personId) {
   return people.find(p => p.id === personId)?.color || '#70757a'
 }
 
 export default function ScheduleView({ events, people, onEventTap }) {
+  const scrollRef = useDragScroll('y')
   const upcoming = [...events]
     .filter(e => new Date(e.end_time || e.start_time) >= new Date(new Date().setHours(0, 0, 0, 0)))
     .sort((a, b) => new Date(a.start_time) - new Date(b.start_time))
@@ -19,7 +22,7 @@ export default function ScheduleView({ events, people, onEventTap }) {
   }
 
   return (
-    <div className="schedule-view">
+    <div className="schedule-view drag-scroll" ref={scrollRef}>
       {grouped.length === 0 && <div className="week-col-empty">Nothing coming up</div>}
       {grouped.map(group => (
         <div key={group.key} className="schedule-group">

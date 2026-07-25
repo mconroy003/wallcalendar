@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useDragScroll } from '../hooks/useDragScroll'
 
 function todayKey() {
   const d = new Date()
@@ -13,6 +14,7 @@ export default function TasksPanel({
   const [editValue, setEditValue] = useState('')
   const [newTitle, setNewTitle] = useState('')
   const [newPerson, setNewPerson] = useState(people[0]?.id ?? null)
+  const scrollRef = useDragScroll('y')
 
   function personName(id) {
     return people.find(p => p.id === id)?.name || 'Anyone'
@@ -45,7 +47,7 @@ export default function TasksPanel({
 
   return (
     <div className="side-panel-backdrop" onClick={onClose}>
-      <div className="side-panel" onClick={e => e.stopPropagation()}>
+      <div className="side-panel drag-scroll" ref={scrollRef} onClick={e => e.stopPropagation()}>
         <div className="side-panel-header">
           <h2 className="side-panel-title">Today's chores</h2>
           <button className="btn" onClick={onClose}>Close</button>
@@ -63,6 +65,7 @@ export default function TasksPanel({
               {editingId === task.id ? (
                 <input
                   className="field task-inline-edit"
+                  autoComplete="off"
                   value={editValue}
                   autoFocus
                   onChange={e => setEditValue(e.target.value)}
@@ -93,6 +96,7 @@ export default function TasksPanel({
           <div className="list-add-row list-add-row-stacked">
             <input
               className="field"
+              autoComplete="off"
               placeholder="New chore"
               value={newTitle}
               onChange={e => setNewTitle(e.target.value)}

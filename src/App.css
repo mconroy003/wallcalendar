@@ -766,6 +766,33 @@ select.field {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   padding-right: 2px;
+  transition: padding-bottom 0.2s ease;
+}
+
+/* Reserved space added while a field is focused -- see
+   src/hooks/useKeyboardAvoidance.js */
+.side-panel {
+  transition: padding-bottom 0.2s ease;
+}
+
+/* Drag-to-scroll containers -- see src/hooks/useDragScroll.js. The
+   touchscreen's HID controller reports as a mouse, so these are only
+   scrollable by click-dragging; a visible scrollbar just adds clutter and a
+   dead strip that isn't actually the way you're meant to scroll, so it's
+   hidden everywhere the hook is wired up. */
+.drag-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  cursor: grab;
+}
+
+.drag-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.drag-scroll.drag-scroll-active {
+  cursor: grabbing;
+  user-select: none;
 }
 
 .modal-actions {

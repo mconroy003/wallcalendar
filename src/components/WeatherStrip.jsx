@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { useDragScroll } from '../hooks/useDragScroll'
 
 const CODE_LABELS = {
   0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Cloudy',
@@ -8,6 +9,7 @@ const CODE_LABELS = {
 }
 
 export default function WeatherStrip({ lat, lon }) {
+  const scrollRef = useDragScroll('x')
   const [days, setDays] = useState([])
 
   useEffect(() => {
@@ -32,7 +34,7 @@ export default function WeatherStrip({ lat, lon }) {
   if (!days.length) return null
 
   return (
-    <div className="weather-strip">
+    <div className="weather-strip drag-scroll" ref={scrollRef}>
       {days.map(d => (
         <div key={d.date} className="weather-day">
           <span className="weather-dow">

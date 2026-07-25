@@ -18,16 +18,31 @@ echo "==> Installing wall calendar from ${PROJECT_DIR} for user ${RUN_USER}"
 # --- 1. System packages -------------------------------------------------
 echo "==> Installing system packages"
 sudo apt-get update
+
+# Package name varies by distro -- Debian Trixie (what the Pi 5 image ships)
+# only has "chromium"; older Raspberry Pi OS releases used "chromium-browser".
+# Whichever one apt has, the actual binary that ends up on $PATH is what
+# matters for the systemd unit below, so we resolve that separately after
+# install rather than guessing the path.
+CHROMIUM_PKG="chromium"
+if ! apt-cache show chromium >/dev/null 2>&1 && apt-cache show chromium-browser >/dev/null 2>&1; then
+  CHROMIUM_PKG="chromium-browser"
+fi
+
 sudo apt-get install -y \
-  chromium-browser \
+  "$CHROMIUM_PKG" \
   nodejs npm \
   python3-pip python3-venv \
   unclutter \
-  wtype 2>/dev/null || sudo apt-get install -y \
-  chromium \
-  nodejs npm \
-  python3-pip python3-venv \
-  unclutter
+  wtype
+
+CHROMIUM_BIN="$(command -v chromium || command -v chromium-browser || true)"
+if [ -z "$CHROMIUM_BIN" ]; then
+  echo "!! Installed ${CHROMIUM_PKG} but found neither a 'chromium' nor" >&2
+  echo "!! 'chromium-browser' binary on PATH. Check the package install above." >&2
+  exit 1
+fi
+echo "==> Using Chromium binary: ${CHROMIUM_BIN}"
 
 # --- 2. Frontend build --------------------------------------------------
 echo "==> Building the frontend"
@@ -88,7 +103,7 @@ Environment=DISPLAY=:0
 Environment=WAYLAND_DISPLAY=wayland-1
 Environment=XDG_RUNTIME_DIR=/run/user/1000
 ExecStartPre=/bin/sleep 8
-ExecStart=/usr/bin/chromium-browser \\
+ExecStart=${CHROMIUM_BIN} \\
   --kiosk \\
   --noerrdialogs \\
   --disable-infobars \\

@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { hashPin } from '../hooks/useSettings'
+import { useDragScroll } from '../hooks/useDragScroll'
 
 export default function SettingsPanel({ settings, onSave, locked, onLock, onUnlock, onClose }) {
+  const scrollRef = useDragScroll('y')
   const [pinInput, setPinInput] = useState('')
   const [newPin, setNewPin] = useState('')
   const [status, setStatus] = useState(null)
@@ -41,7 +43,7 @@ export default function SettingsPanel({ settings, onSave, locked, onLock, onUnlo
 
   return (
     <div className="side-panel-backdrop" onClick={onClose}>
-      <div className="side-panel" onClick={e => e.stopPropagation()}>
+      <div className="side-panel drag-scroll" ref={scrollRef} onClick={e => e.stopPropagation()}>
         <div className="side-panel-header">
           <h2 className="side-panel-title">Settings</h2>
           <button className="btn" onClick={onClose}>Close</button>

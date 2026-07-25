@@ -16,6 +16,7 @@ import EventEditor from './components/EventEditor'
 import { useAuth } from './hooks/useAuth'
 import { useSettings, hashPin } from './hooks/useSettings'
 import { useSleepMode } from './hooks/useSleepMode'
+import { useKeyboardAvoidance } from './hooks/useKeyboardAvoidance'
 
 const WEEKDAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
 const MONTH_NAMES = [
@@ -55,6 +56,7 @@ export default function App() {
   } = useCalendarData()
   const { settings, save: saveSettings } = useSettings()
   const asleep = useSleepMode(settings.sleep_start, settings.sleep_end)
+  useKeyboardAvoidance()
 
   const [view, setView] = useState('month')
   const [viewYear, setViewYear] = useState(today.getFullYear())

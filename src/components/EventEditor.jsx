@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import DatePicker from './DatePicker'
 import TimePicker from './TimePicker'
+import { useDragScroll } from '../hooks/useDragScroll'
 
 function to12Hour(date) {
   let h = date.getHours() % 12
@@ -41,6 +42,7 @@ export default function EventEditor({ event, day, people, readOnly, onCancel, on
   const [location, setLocation] = useState(event?.location || '')
   const [personId, setPersonId] = useState(event?.person_id ?? people[0]?.id ?? null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const scrollRef = useDragScroll('y')
 
   function submit() {
     if (!title.trim()) return
@@ -77,7 +79,7 @@ export default function EventEditor({ event, day, people, readOnly, onCancel, on
   return (
     <div className="modal-backdrop" onClick={onCancel}>
       <div className="modal" onClick={e => e.stopPropagation()}>
-        <div className="modal-scroll">
+        <div className="modal-scroll drag-scroll" ref={scrollRef}>
           <p className="modal-title">{heading}</p>
 
           {readOnly && (
@@ -88,7 +90,7 @@ export default function EventEditor({ event, day, people, readOnly, onCancel, on
 
           <label className="field-label" htmlFor="ev-title">Event</label>
           <input
-            id="ev-title" className="field"
+            id="ev-title" className="field" autoComplete="off"
             value={title} onChange={e => setTitle(e.target.value)}
             disabled={readOnly} autoFocus={!editing}
           />
@@ -119,7 +121,7 @@ export default function EventEditor({ event, day, people, readOnly, onCancel, on
 
           <label className="field-label" htmlFor="ev-location">Location (optional)</label>
           <input
-            id="ev-location" className="field"
+            id="ev-location" className="field" autoComplete="off"
             value={location} onChange={e => setLocation(e.target.value)} disabled={readOnly}
           />
 

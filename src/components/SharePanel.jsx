@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react'
 import { supabase, HOUSEHOLD_ID, SUPABASE_CONFIGURED } from '../lib/supabaseClient'
+import { useDragScroll } from '../hooks/useDragScroll'
 
 export default function SharePanel({ onClose }) {
+  const scrollRef = useDragScroll('y')
   const [members, setMembers] = useState([])
   const [email, setEmail] = useState('')
   const [role, setRole] = useState('edit')
@@ -42,7 +44,7 @@ export default function SharePanel({ onClose }) {
 
   return (
     <div className="side-panel-backdrop" onClick={onClose}>
-      <div className="side-panel" onClick={e => e.stopPropagation()}>
+      <div className="side-panel drag-scroll" ref={scrollRef} onClick={e => e.stopPropagation()}>
         <div className="side-panel-header">
           <h2 className="side-panel-title">Share access</h2>
           <button className="btn" onClick={onClose}>Close</button>

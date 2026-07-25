@@ -1,11 +1,12 @@
-import { useRef, useEffect } from 'react'
+import { useEffect } from 'react'
+import { useDragScroll } from '../hooks/useDragScroll'
 
 const HOURS = Array.from({ length: 12 }, (_, i) => i + 1)
 const MINUTES = Array.from({ length: 12 }, (_, i) => i * 5)
 const PERIODS = ['AM', 'PM']
 
 function ScrollColumn({ options, value, onSelect, format }) {
-  const ref = useRef(null)
+  const ref = useDragScroll('y')
 
   // Center the selected row when the column mounts/opens, rather than
   // starting scrolled to the top -- the whole point is to land on what's
@@ -20,7 +21,7 @@ function ScrollColumn({ options, value, onSelect, format }) {
   }, [])
 
   return (
-    <div className="picker-time-col" ref={ref}>
+    <div className="picker-time-col drag-scroll" ref={ref}>
       {options.map(opt => (
         <button
           type="button"
