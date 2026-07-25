@@ -1,0 +1,11 @@
+node_modules
+dist
+.env
+.env.local
+sync/.env
+sync/.venv
+__pycache__
+*.pyc
+.DS_Store
+sync/credentials.json
+sync/token.json

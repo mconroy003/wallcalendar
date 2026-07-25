@@ -1,0 +1,279 @@
+import { useState, useEffect, useCallback } from 'react'
+import { supabase, HOUSEHOLD_ID, SUPABASE_CONFIGURED } from '../lib/supabaseClient'
+
+function dateKey(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function demoData() {
+  const today = new Date()
+  const people = [
+    { id: 'p1', name: 'Mason', color: '#1a73e8' },
+    { id: 'p2', name: 'Partner', color: '#33b679' },
+    { id: 'p3', name: 'Kid', color: '#8e24aa' },
+  ]
+  const mk = (offset, title, hour, personId) => {
+    const start = new Date(today)
+    start.setDate(start.getDate() + offset)
+    start.setHours(hour, 0, 0, 0)
+    const end = new Date(start)
+    end.setHours(hour + 1)
+    return {
+      id: `${offset}-${title}`,
+      title,
+      start_time: start.toISOString(),
+      end_time: end.toISOString(),
+      all_day: false,
+      person_id: personId,
+    }
+  }
+  const events = [
+    mk(0, 'Soccer practice', 16, 'p3'),
+    mk(0, 'Family dinner', 18, 'p1'),
+    mk(2, 'Dentist - kid', 10, 'p3'),
+    mk(5, 'Date night', 19, 'p2'),
+    mk(-3, 'Trash pickup', 7, 'p1'),
+    mk(9, "Game night", 20, 'p2'),
+  ]
+  const tasks = [
+    { id: 't1', title: 'Make bed', person_id: 'p3', recurrence: 'daily' },
+    { id: 't2', title: 'Feed the dog', person_id: 'p1', recurrence: 'daily' },
+    { id: 't3', title: 'Take out recycling', person_id: 'p2', recurrence: 'weekly' },
+  ]
+  const lists = [
+    {
+      id: 'l1', name: 'Grocery list', kind: 'grocery', items: [
+        { id: 'i1', text: 'Milk', done: false },
+        { id: 'i2', text: 'Eggs', done: false },
+        { id: 'i3', text: 'Bread', done: true },
+      ]
+    },
+  ]
+  const sources = [
+    { id: 's1', label: 'Family (Google)', kind: 'google', writable: true },
+  ]
+  return { people, events, tasks, taskCompletions: [], lists, sources }
+}
+
+export function useCalendarData() {
+  const [people, setPeople] = useState([])
+  const [events, setEvents] = useState([])
+  const [tasks, setTasks] = useState([])
+  const [taskCompletions, setTaskCompletions] = useState([])
+  const [lists, setLists] = useState([])
+  const [sources, setSources] = useState([])
+  const [loading, setLoading] = useState(true)
+  const demoMode = !SUPABASE_CONFIGURED
+
+  const loadAll = useCallback(async () => {
+    if (demoMode) {
+      const d = demoData()
+      setPeople(d.people)
+      setEvents(d.events)
+      setTasks(d.tasks)
+      setTaskCompletions(d.taskCompletions)
+      setLists(d.lists)
+      setSources(d.sources)
+      setLoading(false)
+      return
+    }
+
+    const windowStart = new Date()
+    windowStart.setDate(windowStart.getDate() - 30)
+    const windowEnd = new Date()
+    windowEnd.setDate(windowEnd.getDate() + 120)
+
+    const [peopleRes, eventsRes, tasksRes, completionsRes, listsRes, itemsRes, sourcesRes] = await Promise.all([
+      supabase.from('people').select('*').eq('household_id', HOUSEHOLD_ID),
+      supabase.from('events').select('*')
+        .eq('household_id', HOUSEHOLD_ID)
+        .neq('sync_state', 'pending_delete')
+        .gte('start_time', windowStart.toISOString())
+        .lte('start_time', windowEnd.toISOString()),
+      supabase.from('tasks').select('*').eq('household_id', HOUSEHOLD_ID).eq('active', true),
+      supabase.from('task_completions').select('*').gte('for_date', dateKey(windowStart)),
+      supabase.from('lists').select('*').eq('household_id', HOUSEHOLD_ID),
+      supabase.from('list_items').select('*'),
+      supabase.from('calendar_sources').select('*').eq('household_id', HOUSEHOLD_ID),
+    ])
+
+    setPeople(peopleRes.data || [])
+    setEvents(eventsRes.data || [])
+    setTasks(tasksRes.data || [])
+    setTaskCompletions(completionsRes.data || [])
+    setLists((listsRes.data || []).map(l => ({
+      ...l,
+      items: (itemsRes.data || []).filter(i => i.list_id === l.id),
+    })))
+    setSources(sourcesRes.data || [])
+    setLoading(false)
+  }, [demoMode])
+
+  useEffect(() => {
+    loadAll()
+    if (demoMode) return
+
+    const channel = supabase
+      .channel('household-changes')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'events', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'task_completions' }, loadAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'list_items' }, loadAll)
+      .subscribe()
+
+    return () => { supabase.removeChannel(channel) }
+  }, [demoMode, loadAll])
+
+  // The one source we're allowed to write into. Events created here get
+  // queued as pending_create; the Pi's sync job pushes them to Google on its
+  // next run, which is what makes this app the single place you type things.
+  const writableSource = sources.find(s => s.writable) || null
+
+  const addEvent = useCallback(async (input) => {
+    if (demoMode) {
+      setEvents(prev => [...prev, { id: `local-${Date.now()}`, ...input }])
+      return
+    }
+    await supabase.from('events').insert({
+      household_id: HOUSEHOLD_ID,
+      title: input.title,
+      location: input.location ?? null,
+      start_time: input.start_time,
+      end_time: input.end_time,
+      all_day: input.all_day,
+      person_id: input.person_id,
+      source_id: writableSource?.id ?? null,
+      sync_state: writableSource ? 'pending_create' : 'local',
+    })
+  }, [demoMode, writableSource])
+
+  const updateEvent = useCallback(async (input) => {
+    if (demoMode) {
+      setEvents(prev => prev.map(e => e.id === input.id ? { ...e, ...input } : e))
+      return
+    }
+    const { data: current } = await supabase
+      .from('events').select('sync_state').eq('id', input.id).maybeSingle()
+
+    // An event still waiting on its first push stays pending_create, otherwise
+    // we'd try to update something Google has never heard of.
+    const nextState = current?.sync_state === 'pending_create'
+      ? 'pending_create'
+      : (current?.sync_state === 'local' ? 'local' : 'pending_update')
+
+    await supabase.from('events').update({
+      title: input.title,
+      location: input.location ?? null,
+      start_time: input.start_time,
+      end_time: input.end_time,
+      all_day: input.all_day,
+      person_id: input.person_id,
+      sync_state: nextState,
+    }).eq('id', input.id)
+  }, [demoMode])
+
+  const deleteEvent = useCallback(async (event) => {
+    if (demoMode) {
+      setEvents(prev => prev.filter(e => e.id !== event.id))
+      return
+    }
+    // Never synced anywhere, so nothing to tell Google about.
+    if (event.sync_state === 'local' || event.sync_state === 'pending_create') {
+      await supabase.from('events').delete().eq('id', event.id)
+      return
+    }
+    // Tombstone it -- the sync job deletes it on Google, then drops the row.
+    await supabase.from('events').update({ sync_state: 'pending_delete' }).eq('id', event.id)
+  }, [demoMode])
+
+  const toggleTaskCompletion = useCallback(async (taskId, forDate, personId) => {
+    const existing = taskCompletions.find(c => c.task_id === taskId && c.for_date === forDate)
+    if (demoMode) {
+      setTaskCompletions(prev => existing
+        ? prev.filter(c => c !== existing)
+        : [...prev, { id: `local-${Date.now()}`, task_id: taskId, for_date: forDate, completed_by: personId }])
+      return
+    }
+    if (existing) {
+      await supabase.from('task_completions').delete().eq('id', existing.id)
+    } else {
+      await supabase.from('task_completions').insert({ task_id: taskId, for_date: forDate, completed_by: personId })
+    }
+  }, [demoMode, taskCompletions])
+
+  const toggleListItem = useCallback(async (item) => {
+    if (demoMode) {
+      setLists(prev => prev.map(l => ({
+        ...l,
+        items: l.items.map(i => i.id === item.id ? { ...i, done: !i.done } : i),
+      })))
+      return
+    }
+    await supabase.from('list_items').update({ done: !item.done }).eq('id', item.id)
+  }, [demoMode])
+
+  const addListItem = useCallback(async (listId, text) => {
+    if (demoMode) {
+      setLists(prev => prev.map(l => l.id === listId
+        ? { ...l, items: [...l.items, { id: `local-${Date.now()}`, text, done: false }] }
+        : l))
+      return
+    }
+    await supabase.from('list_items').insert({ list_id: listId, text, done: false })
+  }, [demoMode])
+
+  const updateListItem = useCallback(async (itemId, patch) => {
+    if (demoMode) {
+      setLists(prev => prev.map(l => ({
+        ...l,
+        items: l.items.map(i => i.id === itemId ? { ...i, ...patch } : i),
+      })))
+      return
+    }
+    await supabase.from('list_items').update(patch).eq('id', itemId)
+  }, [demoMode])
+
+  const deleteListItem = useCallback(async (itemId) => {
+    if (demoMode) {
+      setLists(prev => prev.map(l => ({ ...l, items: l.items.filter(i => i.id !== itemId) })))
+      return
+    }
+    await supabase.from('list_items').delete().eq('id', itemId)
+  }, [demoMode])
+
+  const addTask = useCallback(async ({ title, person_id, recurrence }) => {
+    if (demoMode) {
+      setTasks(prev => [...prev, { id: `local-${Date.now()}`, title, person_id, recurrence }])
+      return
+    }
+    await supabase.from('tasks').insert({
+      household_id: HOUSEHOLD_ID, title, person_id, recurrence, active: true,
+    })
+  }, [demoMode])
+
+  const updateTask = useCallback(async (taskId, patch) => {
+    if (demoMode) {
+      setTasks(prev => prev.map(t => t.id === taskId ? { ...t, ...patch } : t))
+      return
+    }
+    await supabase.from('tasks').update(patch).eq('id', taskId)
+  }, [demoMode])
+
+  const deleteTask = useCallback(async (taskId) => {
+    if (demoMode) {
+      setTasks(prev => prev.filter(t => t.id !== taskId))
+      return
+    }
+    // Soft delete -- keeps historical completions intact rather than
+    // cascading them away.
+    await supabase.from('tasks').update({ active: false }).eq('id', taskId)
+  }, [demoMode])
+
+  return {
+    people, events, tasks, taskCompletions, lists, sources, loading, demoMode,
+    writableSource,
+    addEvent, updateEvent, deleteEvent,
+    toggleTaskCompletion, addTask, updateTask, deleteTask,
+    toggleListItem, addListItem, updateListItem, deleteListItem, dateKey,
+  }
+}

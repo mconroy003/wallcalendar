@@ -1,0 +1,44 @@
+@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Google+Sans:wght@400;500&display=swap');
+
+:root {
+  --board: #ffffff;
+  --panel: #ffffff;
+  --panel-alt: #f8f9fa;
+  --panel-hover: #f1f3f4;
+  --border: #dadce0;
+  --today-blue: #1a73e8;
+  --today-blue-bg: #e8f0fe;
+  --text: #3c4043;
+  --text-muted: #70757a;
+  --text-faint: #9aa0a6;
+  --font-mono: 'Roboto', system-ui, sans-serif;
+  --font-body: 'Roboto', system-ui, sans-serif;
+  --blue: #1a73e8;
+  --green: #33b679;
+  --red: #d50000;
+  --purple: #8e24aa;
+  --orange: #f4511e;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--board);
+  color: var(--text);
+  font-family: var(--font-body);
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}

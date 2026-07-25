@@ -1,0 +1,168 @@
+import { useState } from 'react'
+import DatePicker from './DatePicker'
+import TimePicker from './TimePicker'
+
+function to12Hour(date) {
+  let h = date.getHours() % 12
+  if (h === 0) h = 12
+  const m = Math.round(date.getMinutes() / 5) * 5
+  return { hour: h, minute: m % 60, period: date.getHours() >= 12 ? 'PM' : 'AM' }
+}
+
+function apply12Hour(date, t) {
+  let h24 = t.hour % 12
+  if (t.period === 'PM') h24 += 12
+  const next = new Date(date)
+  next.setHours(h24, t.minute, 0, 0)
+  return next
+}
+
+/**
+ * Create/edit/delete an event.
+ *
+ * `event` null means create mode. Passing an existing event switches to edit
+ * mode and reveals delete. Events that came from a read-only source can be
+ * viewed but not changed here -- they belong to whoever owns that calendar.
+ */
+export default function EventEditor({ event, day, people, readOnly, onCancel, onSave, onDelete }) {
+  const editing = Boolean(event)
+  const initialStart = event ? new Date(event.start_time) : day
+  const initialEnd = event?.end_time ? new Date(event.end_time) : null
+
+  const [title, setTitle] = useState(event?.title || '')
+  const [allDay, setAllDay] = useState(event?.all_day ?? false)
+  const [date, setDate] = useState(initialStart)
+  const [startTime, setStartTime] = useState(
+    event && !event.all_day ? to12Hour(initialStart) : { hour: 9, minute: 0, period: 'AM' }
+  )
+  const [endTime, setEndTime] = useState(
+    initialEnd && !event?.all_day ? to12Hour(initialEnd) : { hour: 10, minute: 0, period: 'AM' }
+  )
+  const [location, setLocation] = useState(event?.location || '')
+  const [personId, setPersonId] = useState(event?.person_id ?? people[0]?.id ?? null)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+
+  function submit() {
+    if (!title.trim()) return
+
+    const start = new Date(date)
+    const end = new Date(date)
+
+    if (allDay) {
+      start.setHours(0, 0, 0, 0)
+      end.setHours(23, 59, 0, 0)
+    } else {
+      const s = apply12Hour(date, startTime)
+      let e = apply12Hour(date, endTime)
+      if (e <= s) e.setDate(e.getDate() + 1) // runs past midnight
+      start.setTime(s.getTime())
+      end.setTime(e.getTime())
+    }
+
+    onSave({
+      id: event?.id,
+      title: title.trim(),
+      location: location.trim() || null,
+      start_time: start.toISOString(),
+      end_time: end.toISOString(),
+      all_day: allDay,
+      person_id: personId,
+    })
+  }
+
+  const heading = editing
+    ? (readOnly ? 'Event details' : 'Edit event')
+    : `Add to ${day.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}`
+
+  return (
+    <div className="modal-backdrop" onClick={onCancel}>
+      <div className="modal" onClick={e => e.stopPropagation()}>
+        <div className="modal-scroll">
+          <p className="modal-title">{heading}</p>
+
+          {readOnly && (
+            <p className="field-label" style={{ marginBottom: 14 }}>
+              This came from a calendar you can't write to. Edit it in that calendar instead.
+            </p>
+          )}
+
+          <label className="field-label" htmlFor="ev-title">Event</label>
+          <input
+            id="ev-title" className="field"
+            value={title} onChange={e => setTitle(e.target.value)}
+            disabled={readOnly} autoFocus={!editing}
+          />
+
+          <label className="field-label">Date</label>
+          <DatePicker value={date} onChange={setDate} disabled={readOnly} />
+
+          <label className="checkbox-row">
+            <input
+              type="checkbox" checked={allDay}
+              onChange={e => setAllDay(e.target.checked)} disabled={readOnly}
+            />
+            <span>All day</span>
+          </label>
+
+          {!allDay && (
+            <div className="time-row">
+              <div style={{ flex: 1 }}>
+                <label className="field-label">Starts</label>
+                <TimePicker value={startTime} onChange={setStartTime} disabled={readOnly} />
+              </div>
+              <div style={{ flex: 1 }}>
+                <label className="field-label">Ends</label>
+                <TimePicker value={endTime} onChange={setEndTime} disabled={readOnly} />
+              </div>
+            </div>
+          )}
+
+          <label className="field-label" htmlFor="ev-location">Location (optional)</label>
+          <input
+            id="ev-location" className="field"
+            value={location} onChange={e => setLocation(e.target.value)} disabled={readOnly}
+          />
+
+          {people.length > 0 && (
+            <>
+              <label className="field-label">Who</label>
+              <div className="color-row">
+                {people.map(p => (
+                  <button
+                    key={p.id} type="button"
+                    className={`color-dot ${personId === p.id ? 'selected' : ''}`}
+                    style={{ background: p.color }}
+                    onClick={() => !readOnly && setPersonId(p.id)}
+                    aria-label={p.name}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+
+        {confirmingDelete ? (
+          <div className="modal-actions">
+            <span className="field-label" style={{ marginRight: 'auto', marginBottom: 0 }}>
+              Delete this event everywhere?
+            </span>
+            <button className="btn" onClick={() => setConfirmingDelete(false)}>Keep it</button>
+            <button className="btn danger-solid" onClick={() => onDelete(event)}>Delete</button>
+          </div>
+        ) : (
+          <div className="modal-actions">
+            {editing && !readOnly && (
+              <button className="btn danger" onClick={() => setConfirmingDelete(true)}>Delete</button>
+            )}
+            <button className="btn" onClick={onCancel}>{readOnly ? 'Close' : 'Cancel'}</button>
+            {!readOnly && (
+              <button className="btn primary" onClick={submit}>
+                {editing ? 'Save changes' : 'Add event'}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
