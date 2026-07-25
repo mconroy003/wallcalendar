@@ -1,8 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { useDragScroll } from '../hooks/useDragScroll'
 
 const HOUR_HEIGHT = 48 // px per hour row in the scrollable grid
-const SCROLL_TO_HOUR = 7 // land on 7am rather than midnight when the grid opens
 const SLOT_SNAP_MINUTES = 15 // tapping empty grid space rounds to this
 
 const HOUR_LABELS = Array.from({ length: 24 }, (_, h) => {
@@ -144,7 +143,11 @@ export default function WeekView({ days, events, people, onDayTap, onEventTap })
 
   useEffect(() => {
     const el = scrollRef.current
-    if (el) el.scrollTop = SCROLL_TO_HOUR * HOUR_HEIGHT
+    if (!el) return
+    // Center the grid on right now rather than always landing on the same
+    // fixed hour, so a glance at the wall doesn't need a scroll first.
+    const nowPos = (minutesSinceMidnight(today) / 60) * HOUR_HEIGHT
+    el.scrollTop = Math.max(0, nowPos - el.clientHeight / 2)
   }, [])
 
   return (
