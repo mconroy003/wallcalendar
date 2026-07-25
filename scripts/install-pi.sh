@@ -156,34 +156,39 @@ CRON_UPDATE="30 4 * * * ${PROJECT_DIR}/scripts/update.sh >> ${RUN_HOME}/wall-cal
 # small titlebar, which this rule suppresses. Window rules are matched by
 # app_id, which Chromium synthesizes for --app= windows from the URL --
 # confirmed via WAYLAND_DEBUG=1 rather than assumed.
-LABWC_RC="${RUN_HOME}/.config/labwc/rc.xml"
-if [ -f "$LABWC_RC" ] && ! grep -q 'chrome-localhost' "$LABWC_RC"; then
+#
+# This edits the *system* config at /etc/xdg/labwc/, not
+# ~/.config/labwc/: the Pi image runs `labwc -m` (--merge-config), which
+# layers XDG base directories together rather than letting a user config
+# override the system one -- a user-level autostart override still left
+# the system wf-panel-pi entry running alongside it (as two copies of
+# everything else in that file), and a user-level windowRule never took
+# effect at all. Editing the system file directly sidesteps having to
+# figure out labwc's exact merge precedence.
+LABWC_SYS_RC="/etc/xdg/labwc/rc.xml"
+if [ -f "$LABWC_SYS_RC" ] && ! grep -q 'chrome-localhost' "$LABWC_SYS_RC"; then
   echo "==> Adding labwc window rule to hide the kiosk titlebar"
-  sed -i 's#</openbox_config>#\t<windowRules>\n\t\t<windowRule identifier="chrome-localhost*" serverDecoration="no" />\n\t</windowRules>\n</openbox_config>#' "$LABWC_RC"
-  echo "!! labwc window rules don'\''t hot-reload on this version -- reboot the Pi to apply it."
-elif [ ! -f "$LABWC_RC" ]; then
-  echo "!! No labwc config found at ${LABWC_RC} -- skipping titlebar rule (add it manually if you want the kiosk window's titlebar hidden)."
+  sudo cp "$LABWC_SYS_RC" "${LABWC_SYS_RC}.bak"
+  if grep -q '<windowRules>' "$LABWC_SYS_RC"; then
+    sudo sed -i 's#<windowRules>#<windowRules>\n    <windowRule identifier="chrome-localhost*" serverDecoration="no" />#' "$LABWC_SYS_RC"
+  else
+    sudo sed -i 's#</openbox_config>#  <windowRules>\n    <windowRule identifier="chrome-localhost*" serverDecoration="no" />\n  </windowRules>\n</openbox_config>#' "$LABWC_SYS_RC"
+  fi
+  echo "!! labwc window rules don'\''t hot-reload -- reboot the Pi to apply it."
+else
+  echo "!! No labwc config found at ${LABWC_SYS_RC} -- skipping titlebar rule (add it manually if you want the kiosk window's titlebar hidden)."
 fi
 
 # Without --kiosk/--start-fullscreen (see kiosk-launch.sh above), labwc's
 # desktop taskbar (wf-panel-pi) is no longer suppressed either, so a plain
 # reboot after this install would show it above the calendar. This is a
-# single-purpose kiosk box, not a general desktop, so drop the taskbar (and
-# desktop-icon manager) from autostart -- but keep kanshi (output config)
-# and lxsession-xdg-autostart, since that's what launches the on-screen
-# keyboard. A user-level autostart file fully replaces the system default
-# at /etc/xdg/labwc/autostart rather than layering on top of it, so it has
-# to repeat the lines we're keeping, not just the one we're dropping.
-LABWC_AUTOSTART="${RUN_HOME}/.config/labwc/autostart"
-if [ ! -f "$LABWC_AUTOSTART" ]; then
+# single-purpose kiosk box, not a general desktop, so drop just that one
+# line from the system autostart list rather than trying to override it.
+LABWC_SYS_AUTOSTART="/etc/xdg/labwc/autostart"
+if [ -f "$LABWC_SYS_AUTOSTART" ] && grep -q 'wf-panel-pi' "$LABWC_SYS_AUTOSTART"; then
   echo "==> Hiding the desktop taskbar for kiosk mode"
-  mkdir -p "${RUN_HOME}/.config/labwc"
-  cat > "$LABWC_AUTOSTART" <<'EOF'
-/usr/bin/lwrespawn /usr/bin/pcmanfm-pi &
-/usr/bin/kanshi &
-/usr/bin/lxsession-xdg-autostart
-EOF
-  chmod +x "$LABWC_AUTOSTART"
+  sudo cp "$LABWC_SYS_AUTOSTART" "${LABWC_SYS_AUTOSTART}.bak"
+  sudo sed -i '/wf-panel-pi/d' "$LABWC_SYS_AUTOSTART"
 fi
 
 # --- 8. Disable screen blanking ----------------------------------------
