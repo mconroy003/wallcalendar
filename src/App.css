@@ -1267,7 +1267,17 @@ select.field {
 .list-add-row-stacked {
   flex-direction: column;
   align-items: stretch;
-  gap: 10px;
+  gap: 16px;
+}
+
+/* Projects' add-row has more going on than the 3-item forms this was
+   built for (input, then a Size section, then a Priority section, then
+   the button) -- the container's gap alone read as one undifferentiated
+   list. A little extra room above each section label separates them
+   into visually distinct groups without loosening the label-to-its-own-
+   chip-row spacing, which should stay tight. */
+.list-add-row-stacked .field-label {
+  margin-top: 4px;
 }
 
 .person-color-input {
