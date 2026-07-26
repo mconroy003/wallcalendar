@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase, HOUSEHOLD_ID, SUPABASE_CONFIGURED } from '../lib/supabaseClient'
+import { guessGroceryCategory } from '../lib/groceryCategories'
 
 function dateKey(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -401,11 +402,11 @@ export function useCalendarData() {
     if (clean.length === 0) return
     if (demoMode) {
       setLists(prev => prev.map(l => l.id === listId
-        ? { ...l, items: [...l.items, ...clean.map((text, i) => ({ id: `local-${Date.now()}-${i}`, text, done: false, category: 'Other' }))] }
+        ? { ...l, items: [...l.items, ...clean.map((text, i) => ({ id: `local-${Date.now()}-${i}`, text, done: false, category: guessGroceryCategory(text) }))] }
         : l))
       return
     }
-    await supabase.from('list_items').insert(clean.map(text => ({ list_id: listId, text, done: false, category: 'Other' })))
+    await supabase.from('list_items').insert(clean.map(text => ({ list_id: listId, text, done: false, category: guessGroceryCategory(text) })))
     await loadAll()
   }, [demoMode, loadAll])
 

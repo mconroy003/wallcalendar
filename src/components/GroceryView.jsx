@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useDragScroll } from '../hooks/useDragScroll'
+import { guessGroceryCategory } from '../lib/groceryCategories'
 
-const CATEGORY_ORDER = ['Produce', 'Dairy & Eggs', 'Pantry', 'Household', 'Other']
+const CATEGORY_ORDER = ['Produce', 'Meat & Seafood', 'Dairy & Eggs', 'Pantry', 'Household', 'Other']
 
 function groupByCategory(items) {
   const groups = {}
@@ -23,7 +24,7 @@ export default function GroceryView({ lists, onToggleItem, onAddItem, onRenameIt
   function submit(listId) {
     const text = (drafts[listId] || '').trim()
     if (!text) return
-    onAddItem(listId, text, 'Other')
+    onAddItem(listId, text, guessGroceryCategory(text))
     setDrafts(prev => ({ ...prev, [listId]: '' }))
   }
   function startEdit(item) {
