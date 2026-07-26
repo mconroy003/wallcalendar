@@ -9,6 +9,7 @@ import ScheduleView from './components/ScheduleView'
 import ChoresView from './components/ChoresView'
 import TodoView from './components/TodoView'
 import GroceryView from './components/GroceryView'
+import WeatherView from './components/WeatherView'
 import SettingsPanel from './components/SettingsPanel'
 import SharePanel from './components/SharePanel'
 import SleepOverlay from './components/SleepOverlay'
@@ -28,6 +29,15 @@ const MONTH_NAMES = [
 
 function dateKey(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function weekRangeLabel(days) {
+  const start = days[0], end = days[days.length - 1]
+  const startStr = start.toLocaleDateString([], { month: 'short', day: 'numeric' })
+  const endStr = start.getMonth() === end.getMonth()
+    ? end.toLocaleDateString([], { day: 'numeric' })
+    : end.toLocaleDateString([], { month: 'short', day: 'numeric' })
+  return `${startStr} – ${endStr}, ${end.getFullYear()}`
 }
 
 function buildMonthMatrix(year, month) {
@@ -68,7 +78,9 @@ export default function App() {
   const [view, setView] = useState('month')
   const [viewYear, setViewYear] = useState(today.getFullYear())
   const [viewMonth, setViewMonth] = useState(today.getMonth())
-  const [weekAnchor] = useState(today)
+  // Shared between Day and Week views -- switching between them keeps you
+  // looking at the same date instead of resetting.
+  const [dateAnchor, setDateAnchor] = useState(today)
   const [selectedDay, setSelectedDay] = useState(null)
   const [editingEvent, setEditingEvent] = useState(null)
   const [activePanel, setActivePanel] = useState(null) // 'settings' | 'share'
@@ -84,15 +96,15 @@ export default function App() {
   const cells = useMemo(() => buildMonthMatrix(viewYear, viewMonth), [viewYear, viewMonth])
 
   const weekDays = useMemo(() => {
-    const startOffset = (weekAnchor.getDay() + 6) % 7
-    const start = new Date(weekAnchor)
+    const startOffset = (dateAnchor.getDay() + 6) % 7
+    const start = new Date(dateAnchor)
     start.setDate(start.getDate() - startOffset)
     return Array.from({ length: 7 }, (_, i) => {
       const d = new Date(start)
       d.setDate(start.getDate() + i)
       return d
     })
-  }, [weekAnchor])
+  }, [dateAnchor])
 
   // Family/shared events (person_id null) always stay visible; a person
   // filter only narrows down everyone *else's* events.
@@ -110,6 +122,26 @@ export default function App() {
 
   function goToday() {
     setViewMonth(today.getMonth()); setViewYear(today.getFullYear())
+  }
+
+  function goToDay(delta) {
+    setDateAnchor(d => {
+      const next = new Date(d)
+      next.setDate(next.getDate() + delta)
+      return next
+    })
+  }
+
+  function goToWeek(delta) {
+    setDateAnchor(d => {
+      const next = new Date(d)
+      next.setDate(next.getDate() + delta * 7)
+      return next
+    })
+  }
+
+  function goToTodayDate() {
+    setDateAnchor(today)
   }
 
   function isSameDay(a, b) {
@@ -201,9 +233,9 @@ export default function App() {
 
       <div className="view-content">
         {view === 'month' && (
-          <div className="month-view">
-            <div className="month-view-header">
-              <div className="month-view-label">{MONTH_NAMES[viewMonth]} {viewYear}</div>
+          <div className="date-view">
+            <div className="date-view-header">
+              <div className="date-view-label">{MONTH_NAMES[viewMonth]} {viewYear}</div>
               <div className="header-nav">
                 <button className="nav-btn" onClick={() => goToMonth(-1)} aria-label="Previous month">‹</button>
                 <button className="today-btn" onClick={goToday}>Today</button>
@@ -254,11 +286,31 @@ export default function App() {
         )}
 
         {view === 'week' && (
-          <WeekView days={weekDays} events={filteredEvents} people={people} onDayTap={openAdd} onEventTap={openEvent} />
+          <div className="date-view">
+            <div className="date-view-header">
+              <div className="date-view-label">{weekRangeLabel(weekDays)}</div>
+              <div className="header-nav">
+                <button className="nav-btn" onClick={() => goToWeek(-1)} aria-label="Previous week">‹</button>
+                <button className="today-btn" onClick={goToTodayDate}>Today</button>
+                <button className="nav-btn" onClick={() => goToWeek(1)} aria-label="Next week">›</button>
+              </div>
+            </div>
+            <WeekView days={weekDays} events={filteredEvents} people={people} onDayTap={openAdd} onEventTap={openEvent} />
+          </div>
         )}
 
         {view === 'day' && (
-          <WeekView days={[today]} events={filteredEvents} people={people} onDayTap={openAdd} onEventTap={openEvent} />
+          <div className="date-view">
+            <div className="date-view-header">
+              <div className="date-view-label">{dateAnchor.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}</div>
+              <div className="header-nav">
+                <button className="nav-btn" onClick={() => goToDay(-1)} aria-label="Previous day">‹</button>
+                <button className="today-btn" onClick={goToTodayDate}>Today</button>
+                <button className="nav-btn" onClick={() => goToDay(1)} aria-label="Next day">›</button>
+              </div>
+            </div>
+            <WeekView days={[dateAnchor]} events={filteredEvents} people={people} onDayTap={openAdd} onEventTap={openEvent} />
+          </div>
         )}
 
         {view === 'schedule' && (
@@ -292,6 +344,10 @@ export default function App() {
             onDeleteItem={deleteListItem}
             locked={locked}
           />
+        )}
+
+        {view === 'weather' && (
+          <WeatherView lat={settings.weather_lat} lon={settings.weather_lon} />
         )}
       </div>
 

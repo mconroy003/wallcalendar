@@ -88,16 +88,17 @@
 
 /* Month view's own header row -- the design doesn't show month
    navigation at all (it's a static mockup pinned to "today"), but
-   browsing to other months is real functionality worth keeping; this is
-   the least disruptive place to put it back. */
-.month-view {
+   browsing to other months/weeks/days is real functionality worth
+   keeping; this is the least disruptive place to put it back -- shared
+   by Month, Week, and Day. */
+.date-view {
   display: flex;
   flex-direction: column;
   min-height: 0;
   flex: 1;
 }
 
-.month-view-header {
+.date-view-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -105,7 +106,7 @@
   flex-shrink: 0;
 }
 
-.month-view-label {
+.date-view-label {
   font-family: var(--font-mono);
   font-weight: 600;
   font-size: 18px;
@@ -1337,4 +1338,42 @@ select.field {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   margin-bottom: 6px;
+}
+
+/* Weather tab -- 5-day forecast (see WeatherView.jsx). */
+.weather-row {
+  gap: 14px;
+}
+
+.weather-row-day {
+  width: 110px;
+  flex: none;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.weather-row-cond {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.weather-row-temps {
+  display: flex;
+  gap: 10px;
+  flex: none;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.weather-hi {
+  color: var(--text);
+}
+
+.weather-lo {
+  color: var(--text-muted);
 }

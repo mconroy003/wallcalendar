@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import DatePicker from './DatePicker'
 import TimePicker from './TimePicker'
 import { useDragScroll } from '../hooks/useDragScroll'
@@ -55,6 +55,24 @@ export default function EventEditor({ event, day, people, readOnly, onCancel, on
   const [personId, setPersonId] = useState(event?.person_id ?? people[0]?.id ?? null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const scrollRef = useDragScroll('y')
+
+  // If "Add event" gets tapped before `people` has finished its first load
+  // (e.g. right after the kiosk reloads), the default above falls back to
+  // null -- Family -- and never catches up once people actually arrives,
+  // since useState's initializer only runs once. Pick up the real default
+  // as soon as people loads, but only if the person picker hasn't
+  // deliberately been touched yet (picking Family on purpose is null too).
+  const personTouched = useRef(editing)
+  useEffect(() => {
+    if (!personTouched.current && personId === null && people.length > 0) {
+      setPersonId(people[0].id)
+    }
+  }, [people])
+
+  function choosePerson(id) {
+    personTouched.current = true
+    setPersonId(id)
+  }
 
   function submit() {
     if (!title.trim()) return
@@ -144,7 +162,7 @@ export default function EventEditor({ event, day, people, readOnly, onCancel, on
                 <button
                   type="button"
                   className={`who-chip ${personId === null ? 'selected' : ''}`}
-                  onClick={() => !readOnly && setPersonId(null)}
+                  onClick={() => !readOnly && choosePerson(null)}
                 >
                   <span className="who-dot" style={{ background: 'var(--today-blue)' }} />
                   Family
@@ -153,7 +171,7 @@ export default function EventEditor({ event, day, people, readOnly, onCancel, on
                   <button
                     key={p.id} type="button"
                     className={`who-chip ${personId === p.id ? 'selected' : ''}`}
-                    onClick={() => !readOnly && setPersonId(p.id)}
+                    onClick={() => !readOnly && choosePerson(p.id)}
                   >
                     <span className="who-dot" style={{ background: p.color }} />
                     {p.name}

@@ -8,6 +8,7 @@ const VIEWS = [
   { id: 'chores', label: 'Chores' },
   { id: 'todo', label: 'To-Do' },
   { id: 'grocery', label: 'Grocery' },
+  { id: 'weather', label: 'Weather' },
 ]
 
 export default function ViewSwitcher({ view, onChange }) {
