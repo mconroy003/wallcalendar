@@ -9,3 +9,14 @@ __pycache__
 .DS_Store
 sync/credentials.json
 sync/token.json
+
+# iOS (Capacitor) -- the Xcode project itself is committed so CI/Appflow
+# can build it; these are regenerated locally by `pod install` or Xcode
+# and differ per machine/user. Podfile.lock IS committed (like
+# package-lock.json) so every build resolves the same pod versions.
+ios/App/Pods
+ios/App/build
+ios/App/output
+ios/DerivedData
+**/*.xcuserstate
+**/xcuserdata/
