@@ -15,10 +15,12 @@ function groupByCategory(items) {
   return [...known, ...extra].map(cat => ({ cat, items: groups[cat] }))
 }
 
-export default function GroceryView({ lists, onToggleItem, onAddItem, onRenameItem, onDeleteItem, locked }) {
+export default function GroceryView({ lists, onToggleItem, onAddItem, onRenameItem, onSetCategory, onDeleteItem, locked }) {
   const [drafts, setDrafts] = useState({})
   const [editingId, setEditingId] = useState(null)
   const [editValue, setEditValue] = useState('')
+  // Which item's category-picker chip row is expanded -- only one at a time.
+  const [categoryPickerId, setCategoryPickerId] = useState(null)
   const scrollRef = useDragScroll('y')
 
   function submit(listId) {
@@ -37,6 +39,10 @@ export default function GroceryView({ lists, onToggleItem, onAddItem, onRenameIt
     if (text) onRenameItem(editingId, text)
     setEditingId(null)
   }
+  function pickCategory(itemId, category) {
+    onSetCategory(itemId, category)
+    setCategoryPickerId(null)
+  }
 
   return (
     <div className="main-view drag-scroll" ref={scrollRef}>
@@ -50,37 +56,61 @@ export default function GroceryView({ lists, onToggleItem, onAddItem, onRenameIt
                 <div className="grocery-category">{g.cat}</div>
                 <div className="card-list">
                   {g.items.map(item => (
-                    <div key={item.id} className="card-row">
-                      <button
-                        type="button"
-                        className={`check-box${item.done ? ' checked' : ''}`}
-                        disabled={locked}
-                        onClick={() => onToggleItem(item)}
-                        aria-label={item.done ? 'Mark not done' : 'Mark done'}
-                      >
-                        {item.done && (
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-                            <path d="M5 13l4 4L19 7" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-                          </svg>
+                    <div key={item.id}>
+                      <div className="card-row">
+                        <button
+                          type="button"
+                          className={`check-box${item.done ? ' checked' : ''}`}
+                          disabled={locked}
+                          onClick={() => onToggleItem(item)}
+                          aria-label={item.done ? 'Mark not done' : 'Mark done'}
+                        >
+                          {item.done && (
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                              <path d="M5 13l4 4L19 7" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          )}
+                        </button>
+                        {editingId === item.id ? (
+                          <input
+                            className="field task-inline-edit"
+                            autoComplete="off"
+                            value={editValue}
+                            autoFocus
+                            onChange={e => setEditValue(e.target.value)}
+                            onBlur={commitEdit}
+                            onKeyDown={e => e.key === 'Enter' && commitEdit()}
+                          />
+                        ) : (
+                          <div className={`card-row-title${item.done ? ' done' : ''}`} onClick={() => startEdit(item)}>
+                            {item.text}
+                          </div>
                         )}
-                      </button>
-                      {editingId === item.id ? (
-                        <input
-                          className="field task-inline-edit"
-                          autoComplete="off"
-                          value={editValue}
-                          autoFocus
-                          onChange={e => setEditValue(e.target.value)}
-                          onBlur={commitEdit}
-                          onKeyDown={e => e.key === 'Enter' && commitEdit()}
-                        />
-                      ) : (
-                        <div className={`card-row-title${item.done ? ' done' : ''}`} onClick={() => startEdit(item)}>
-                          {item.text}
+                        <button
+                          type="button"
+                          className="grocery-category-tag"
+                          disabled={locked}
+                          onClick={() => setCategoryPickerId(categoryPickerId === item.id ? null : item.id)}
+                        >
+                          {item.category || 'Other'}
+                        </button>
+                        {!locked && (
+                          <button className="task-delete" aria-label="Delete item" onClick={() => onDeleteItem(item.id)}>×</button>
+                        )}
+                      </div>
+                      {categoryPickerId === item.id && (
+                        <div className="who-row grocery-category-picker">
+                          {CATEGORY_ORDER.map(cat => (
+                            <button
+                              key={cat}
+                              type="button"
+                              className={`who-chip ${(item.category || 'Other') === cat ? 'selected' : ''}`}
+                              onClick={() => pickCategory(item.id, cat)}
+                            >
+                              {cat}
+                            </button>
+                          ))}
                         </div>
-                      )}
-                      {!locked && (
-                        <button className="task-delete" aria-label="Delete item" onClick={() => onDeleteItem(item.id)}>×</button>
                       )}
                     </div>
                   ))}

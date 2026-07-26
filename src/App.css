@@ -1428,6 +1428,28 @@ select.field {
   margin-bottom: 6px;
 }
 
+/* Per-item category tag -- tap to reassign when auto-categorizing gets it
+   wrong or falls back to Other. Opens .grocery-category-picker below it. */
+.grocery-category-tag {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  border-radius: 100px;
+  padding: 3px 10px;
+  white-space: nowrap;
+  flex: none;
+}
+
+.grocery-category-tag:disabled {
+  opacity: 0.6;
+}
+
+.grocery-category-picker {
+  margin: -4px 0 10px 50px;
+}
+
 /* Weather tab -- 5-day forecast (see WeatherView.jsx). */
 .weather-row {
   gap: 14px;

@@ -390,6 +390,7 @@ export default function App() {
           <GroceryView
             lists={groceryLists} onToggleItem={toggleListItem} onAddItem={addListItem}
             onRenameItem={(id, text) => updateListItem(id, { text })}
+            onSetCategory={(id, category) => updateListItem(id, { category })}
             onDeleteItem={deleteListItem}
             locked={locked}
           />
