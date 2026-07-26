@@ -9,6 +9,10 @@ import ScheduleView from './components/ScheduleView'
 import ChoresView from './components/ChoresView'
 import TodoView from './components/TodoView'
 import GroceryView from './components/GroceryView'
+import MealPlanView from './components/MealPlanView'
+import AssignMealModal from './components/AssignMealModal'
+import RecipeImportModal from './components/RecipeImportModal'
+import RecipeDetailModal from './components/RecipeDetailModal'
 import WeatherView from './components/WeatherView'
 import SettingsPanel from './components/SettingsPanel'
 import SharePanel from './components/SharePanel'
@@ -69,6 +73,7 @@ export default function App() {
     toggleTaskCompletion, addTask, updateTask, deleteTask,
     toggleListItem, addListItem, updateListItem, deleteListItem,
     addPerson, updatePerson, deletePerson,
+    recipes, mealPlan, addRecipe, deleteRecipe, addMealPlanEntry, deleteMealPlanEntry, addGroceryItems,
   } = useCalendarData()
   const { settings, save: saveSettings } = useSettings()
   const asleep = useSleepMode(settings.sleep_start, settings.sleep_end)
@@ -87,6 +92,9 @@ export default function App() {
   const [locked, setLocked] = useState(false)
   const [filterPerson, setFilterPerson] = useState(null)
   const [now, setNow] = useState(new Date())
+  const [mealSlot, setMealSlot] = useState(null) // { day, mealType } -- AssignMealModal target
+  const [importingRecipe, setImportingRecipe] = useState(false)
+  const [viewingMeal, setViewingMeal] = useState(null) // { entry, recipe }
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 30000)
@@ -190,6 +198,47 @@ export default function App() {
 
   const todoLists = lists.filter(l => l.kind === 'todo')
   const groceryLists = lists.filter(l => l.kind === 'grocery')
+
+  function openMealSlot(day, mealType) {
+    if (locked) return
+    setMealSlot({ day, mealType })
+  }
+
+  async function assignMeal(payload) {
+    if (!mealSlot) return
+    await addMealPlanEntry({ for_date: dateKey(mealSlot.day), meal_type: mealSlot.mealType, ...payload })
+    setMealSlot(null)
+  }
+
+  // Reached either from a meal slot ("+ Import a new recipe") or standalone
+  // from the Meals tab header -- only the former also assigns the result.
+  async function saveImportedRecipe(recipeInput) {
+    const recipe = await addRecipe(recipeInput)
+    setImportingRecipe(false)
+    if (mealSlot) {
+      await addMealPlanEntry({ for_date: dateKey(mealSlot.day), meal_type: mealSlot.mealType, recipe_id: recipe.id })
+      setMealSlot(null)
+    }
+  }
+
+  async function removeMealEntry() {
+    if (!viewingMeal) return
+    await deleteMealPlanEntry(viewingMeal.entry.id)
+    setViewingMeal(null)
+  }
+
+  async function removeRecipeEntirely() {
+    if (!viewingMeal?.recipe) return
+    await deleteRecipe(viewingMeal.recipe.id)
+    setViewingMeal(null)
+  }
+
+  async function addIngredientsToGrocery(ingredientTexts) {
+    const listId = groceryLists[0]?.id
+    if (!listId) return
+    await addGroceryItems(listId, ingredientTexts)
+    setViewingMeal(null)
+  }
 
   if (checking) {
     return <div className="signin-screen"><div className="signin-card">Loading…</div></div>
@@ -346,6 +395,25 @@ export default function App() {
           />
         )}
 
+        {view === 'meals' && (
+          <div className="date-view">
+            <div className="date-view-header">
+              <div className="date-view-label">{weekRangeLabel(weekDays)}</div>
+              <div className="header-nav">
+                <button className="nav-btn" onClick={() => goToWeek(-1)} aria-label="Previous week">‹</button>
+                <button className="today-btn" onClick={goToTodayDate}>Today</button>
+                <button className="nav-btn" onClick={() => goToWeek(1)} aria-label="Next week">›</button>
+              </div>
+            </div>
+            <MealPlanView
+              days={weekDays} mealPlan={mealPlan} recipes={recipes}
+              onSlotTap={openMealSlot}
+              onEntryTap={(entry, recipe) => setViewingMeal({ entry, recipe })}
+              locked={locked}
+            />
+          </div>
+        )}
+
         {view === 'weather' && (
           <WeatherView lat={settings.weather_lat} lon={settings.weather_lon} />
         )}
@@ -383,6 +451,36 @@ export default function App() {
       )}
       {activePanel === 'share' && (
         <SharePanel onClose={() => setActivePanel(null)} />
+      )}
+
+      {mealSlot && (
+        <AssignMealModal
+          day={mealSlot.day}
+          mealType={mealSlot.mealType}
+          recipes={recipes}
+          onClose={() => setMealSlot(null)}
+          onAssign={assignMeal}
+          onImport={() => setImportingRecipe(true)}
+        />
+      )}
+
+      {importingRecipe && (
+        <RecipeImportModal
+          onClose={() => setImportingRecipe(false)}
+          onSave={saveImportedRecipe}
+        />
+      )}
+
+      {viewingMeal && (
+        <RecipeDetailModal
+          recipe={viewingMeal.recipe}
+          mealTitle={viewingMeal.entry.title}
+          locked={locked}
+          onClose={() => setViewingMeal(null)}
+          onAddToGrocery={addIngredientsToGrocery}
+          onRemoveFromDay={removeMealEntry}
+          onDeleteRecipe={removeRecipeEntirely}
+        />
       )}
 
       {asleep && <SleepOverlay />}

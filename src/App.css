@@ -636,6 +636,96 @@
   background: var(--today-blue);
 }
 
+/* Meal planner -- weekly grid, Breakfast/Lunch/Dinner rows x day columns.
+   Mirrors .hour-grid-view's container treatment (border, radius, panel bg)
+   so it reads as the same family of view. */
+.meal-grid-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  margin: 0 24px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  min-height: 0;
+  background: var(--panel);
+}
+
+.meal-grid {
+  display: grid;
+  grid-auto-rows: minmax(84px, 1fr);
+  overflow: auto;
+  cursor: grab;
+}
+
+.meal-grid-corner {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.meal-grid > .week-col-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  cursor: default;
+}
+
+.meal-grid-row-label {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--panel);
+  display: flex;
+  align-items: center;
+  padding: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.meal-grid-cell {
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.meal-grid-cell:active {
+  background: var(--panel-hover);
+}
+
+.meal-chip {
+  background: color-mix(in srgb, var(--today-blue) 18%, var(--panel));
+  border-left: 3px solid var(--today-blue);
+  border-radius: 4px;
+  padding: 4px 6px;
+  font-size: 12px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meal-grid-add {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  color: var(--text-faint);
+}
+
 /* Schedule view */
 .schedule-view {
   flex: 1;

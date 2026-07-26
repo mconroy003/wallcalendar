@@ -59,7 +59,17 @@ function demoData() {
   const sources = [
     { id: 's1', label: 'Family (Google)', kind: 'google', writable: true },
   ]
-  return { people, events, tasks, taskCompletions: [], lists, sources }
+  const recipes = [
+    {
+      id: 'r1', title: 'Sheet-pan fajitas', source_url: null, image_url: null,
+      servings: '4', instructions: 'Toss everything with oil and spices.\nRoast at 425°F for 20 minutes.',
+      ingredients: ['2 chicken breasts, sliced', '1 red bell pepper, sliced', '1 onion, sliced', '1 tbsp taco seasoning', 'Tortillas'],
+    },
+  ]
+  const mealPlan = [
+    { id: 'm1', for_date: dateKey(today), meal_type: 'dinner', recipe_id: 'r1', title: null },
+  ]
+  return { people, events, tasks, taskCompletions: [], lists, sources, recipes, mealPlan }
 }
 
 export function useCalendarData() {
@@ -69,6 +79,8 @@ export function useCalendarData() {
   const [taskCompletions, setTaskCompletions] = useState([])
   const [lists, setLists] = useState([])
   const [sources, setSources] = useState([])
+  const [recipes, setRecipes] = useState([])
+  const [mealPlan, setMealPlan] = useState([])
   const [loading, setLoading] = useState(true)
   const demoMode = !SUPABASE_CONFIGURED
 
@@ -81,6 +93,8 @@ export function useCalendarData() {
       setTaskCompletions(d.taskCompletions)
       setLists(d.lists)
       setSources(d.sources)
+      setRecipes(d.recipes)
+      setMealPlan(d.mealPlan)
       setLoading(false)
       return
     }
@@ -90,7 +104,7 @@ export function useCalendarData() {
     const windowEnd = new Date()
     windowEnd.setDate(windowEnd.getDate() + 120)
 
-    const [peopleRes, eventsRes, tasksRes, completionsRes, listsRes, itemsRes, sourcesRes] = await Promise.all([
+    const [peopleRes, eventsRes, tasksRes, completionsRes, listsRes, itemsRes, sourcesRes, recipesRes, ingredientsRes, mealPlanRes] = await Promise.all([
       supabase.from('people').select('*').eq('household_id', HOUSEHOLD_ID),
       supabase.from('events').select('*')
         .eq('household_id', HOUSEHOLD_ID)
@@ -102,6 +116,12 @@ export function useCalendarData() {
       supabase.from('lists').select('*').eq('household_id', HOUSEHOLD_ID),
       supabase.from('list_items').select('*'),
       supabase.from('calendar_sources').select('*').eq('household_id', HOUSEHOLD_ID),
+      supabase.from('recipes').select('*').eq('household_id', HOUSEHOLD_ID),
+      supabase.from('recipe_ingredients').select('*').order('position'),
+      supabase.from('meal_plan').select('*')
+        .eq('household_id', HOUSEHOLD_ID)
+        .gte('for_date', dateKey(windowStart))
+        .lte('for_date', dateKey(windowEnd)),
     ])
 
     setPeople(peopleRes.data || [])
@@ -113,6 +133,11 @@ export function useCalendarData() {
       items: (itemsRes.data || []).filter(i => i.list_id === l.id),
     })))
     setSources(sourcesRes.data || [])
+    setRecipes((recipesRes.data || []).map(r => ({
+      ...r,
+      ingredients: (ingredientsRes.data || []).filter(i => i.recipe_id === r.id).map(i => i.text),
+    })))
+    setMealPlan(mealPlanRes.data || [])
     setLoading(false)
   }, [demoMode])
 
@@ -126,6 +151,9 @@ export function useCalendarData() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'task_completions' }, loadAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'list_items' }, loadAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'recipes', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'recipe_ingredients' }, loadAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'meal_plan', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
       .subscribe()
 
     return () => { supabase.removeChannel(channel) }
@@ -316,12 +344,78 @@ export function useCalendarData() {
     await loadAll()
   }, [demoMode, loadAll])
 
+  const addRecipe = useCallback(async ({ title, source_url = null, image_url = null, servings = null, instructions = null, ingredients = [] }) => {
+    if (demoMode) {
+      const id = `local-${Date.now()}`
+      setRecipes(prev => [...prev, { id, title, source_url, image_url, servings, instructions, ingredients }])
+      return { id, title, source_url, image_url, servings, instructions, ingredients }
+    }
+    const { data: recipe, error } = await supabase.from('recipes').insert({
+      household_id: HOUSEHOLD_ID, title, source_url, image_url, servings, instructions,
+    }).select().single()
+    if (error || !recipe) throw error || new Error('Recipe insert failed')
+
+    const rows = ingredients.filter(Boolean).map((text, i) => ({ recipe_id: recipe.id, position: i, text }))
+    if (rows.length > 0) {
+      await supabase.from('recipe_ingredients').insert(rows)
+    }
+    await loadAll()
+    return recipe
+  }, [demoMode, loadAll])
+
+  const deleteRecipe = useCallback(async (recipeId) => {
+    if (demoMode) {
+      setRecipes(prev => prev.filter(r => r.id !== recipeId))
+      setMealPlan(prev => prev.filter(m => m.recipe_id !== recipeId))
+      return
+    }
+    // meal_plan.recipe_id cascades on delete, recipe_ingredients too.
+    await supabase.from('recipes').delete().eq('id', recipeId)
+    await loadAll()
+  }, [demoMode, loadAll])
+
+  const addMealPlanEntry = useCallback(async ({ for_date, meal_type, recipe_id = null, title = null }) => {
+    if (demoMode) {
+      setMealPlan(prev => [...prev, { id: `local-${Date.now()}`, for_date, meal_type, recipe_id, title }])
+      return
+    }
+    await supabase.from('meal_plan').insert({
+      household_id: HOUSEHOLD_ID, for_date, meal_type, recipe_id, title,
+    })
+    await loadAll()
+  }, [demoMode, loadAll])
+
+  const deleteMealPlanEntry = useCallback(async (entryId) => {
+    if (demoMode) {
+      setMealPlan(prev => prev.filter(m => m.id !== entryId))
+      return
+    }
+    await supabase.from('meal_plan').delete().eq('id', entryId)
+    await loadAll()
+  }, [demoMode, loadAll])
+
+  // Bulk insert so importing a whole recipe's worth of ingredients is one
+  // round trip instead of one addListItem (and one loadAll) per line.
+  const addGroceryItems = useCallback(async (listId, texts) => {
+    const clean = texts.map(t => t.trim()).filter(Boolean)
+    if (clean.length === 0) return
+    if (demoMode) {
+      setLists(prev => prev.map(l => l.id === listId
+        ? { ...l, items: [...l.items, ...clean.map((text, i) => ({ id: `local-${Date.now()}-${i}`, text, done: false, category: 'Other' }))] }
+        : l))
+      return
+    }
+    await supabase.from('list_items').insert(clean.map(text => ({ list_id: listId, text, done: false, category: 'Other' })))
+    await loadAll()
+  }, [demoMode, loadAll])
+
   return {
-    people, events, tasks, taskCompletions, lists, sources, loading, demoMode,
+    people, events, tasks, taskCompletions, lists, sources, recipes, mealPlan, loading, demoMode,
     writableSource,
     addEvent, updateEvent, deleteEvent,
     toggleTaskCompletion, addTask, updateTask, deleteTask,
     toggleListItem, addListItem, updateListItem, deleteListItem, dateKey,
     addPerson, updatePerson, deletePerson,
+    addRecipe, deleteRecipe, addMealPlanEntry, deleteMealPlanEntry, addGroceryItems,
   }
 }
