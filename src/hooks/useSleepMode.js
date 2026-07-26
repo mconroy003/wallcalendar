@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 
 function parseTimeString(value) {
   // Postgres `time` comes back as "22:00:00"
@@ -40,12 +40,29 @@ export function useSleepMode(sleepStart, sleepEnd) {
   }, [sleepStart, sleepEnd])
 
   const asleep = scheduledAsleep && Date.now() > wokenUntil
+  // Mirrors `asleep` for the pointerdown listener below, which closes over
+  // stale state otherwise -- it only needs to know, at the instant of each
+  // tap, whether the overlay was actually showing.
+  const asleepRef = useRef(asleep)
+  asleepRef.current = asleep
 
   useEffect(() => {
     if (!scheduledAsleep) return
     // Any touch wakes the screen for 2 minutes, then it dims again.
     function wake() {
+      if (!asleepRef.current) return // already awake -- a normal tap, not a wake
       setWokenUntil(Date.now() + 2 * 60 * 1000)
+      // Setting state above unmounts the overlay before the browser fires
+      // the matching click, so that click lands on whatever was underneath
+      // (a calendar cell, an add button) and pops its form open. Eat just
+      // that one click so waking the screen never counts as a real tap.
+      function swallowClick(e) {
+        e.stopPropagation()
+        e.preventDefault()
+        window.removeEventListener('click', swallowClick, true)
+      }
+      window.addEventListener('click', swallowClick, true)
+      setTimeout(() => window.removeEventListener('click', swallowClick, true), 1000)
     }
     window.addEventListener('pointerdown', wake)
     return () => window.removeEventListener('pointerdown', wake)
