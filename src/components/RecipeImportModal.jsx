@@ -2,6 +2,13 @@ import { useState } from 'react'
 import { useDragScroll } from '../hooks/useDragScroll'
 import { supabase } from '../lib/supabaseClient'
 
+// The Clipboard API only exists in a secure context (https:, or the kiosk's
+// own localhost) -- over a plain http://<lan-ip> address, as a phone hits
+// this app, `navigator.clipboard` is undefined outright. Long-press-paste on
+// the field itself still works everywhere, so this is just a shortcut and
+// only needs to appear where it'll actually do something.
+const CAN_READ_CLIPBOARD = typeof navigator !== 'undefined' && !!navigator.clipboard?.readText
+
 // Handles "- 2 cups flour", "* 2 cups flour", "1. 2 cups flour", plain lines.
 function splitIngredients(raw) {
   return raw
@@ -24,6 +31,16 @@ export default function RecipeImportModal({ onClose, onSave }) {
   const [sourceUrl, setSourceUrl] = useState(null)
   const [imageUrl, setImageUrl] = useState(null)
   const scrollRef = useDragScroll('y')
+
+  async function pasteFromClipboard() {
+    try {
+      const text = await navigator.clipboard.readText()
+      if (text) setUrl(text.trim())
+    } catch {
+      // Clipboard permission denied or unavailable -- the field is still a
+      // normal input, so a manual long-press paste works as a fallback.
+    }
+  }
 
   async function runImport() {
     const trimmed = url.trim()
@@ -87,12 +104,17 @@ export default function RecipeImportModal({ onClose, onSave }) {
               {mode === 'url' ? (
                 <>
                   <label className="field-label" htmlFor="recipe-url">Recipe URL</label>
-                  <input
-                    id="recipe-url" className="field" autoComplete="off"
-                    value={url} onChange={e => setUrl(e.target.value)}
-                    onKeyDown={e => e.key === 'Enter' && runImport()}
-                    placeholder="https://..."
-                  />
+                  <div className="time-row">
+                    <input
+                      id="recipe-url" className="field" autoComplete="off" style={{ flex: 1 }}
+                      value={url} onChange={e => setUrl(e.target.value)}
+                      onKeyDown={e => e.key === 'Enter' && runImport()}
+                      placeholder="https://..."
+                    />
+                    {CAN_READ_CLIPBOARD && (
+                      <button type="button" className="btn" onClick={pasteFromClipboard}>Paste</button>
+                    )}
+                  </div>
                   {error && (
                     <p className="field-label" style={{ color: 'var(--red)' }}>
                       {error} Try "Paste text" instead.

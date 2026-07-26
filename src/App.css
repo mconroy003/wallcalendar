@@ -917,40 +917,43 @@ select.field {
   opacity: 0.45;
 }
 
-/* Phone layout -- the same app installed as a PWA from your phone */
+/* Phone layout -- the same app used as an installed PWA on a phone, not
+   just the kiosk. The header already wraps to two lines at this width
+   (clock+weather on one, avatars+icon buttons on the next) thanks to the
+   flex-wrap below; the kiosk's fixed 64px header height clipped that
+   second line instead of growing to fit it, which was the main thing
+   actually broken here (along with the two rules below this comment
+   pointing at class names -- .person-legend/.weather-strip/.week-view --
+   that don't exist anymore post-redesign). */
 @media (max-width: 640px) {
   .header {
+    height: auto;
+    min-height: 64px;
     flex-wrap: wrap;
     gap: 8px;
-    padding: 10px 12px;
+    padding: 10px 16px;
   }
 
-  .view-switcher {
-    order: 3;
-    width: 100%;
+  .header-right {
+    flex-basis: 100%;
+    justify-content: space-between;
   }
 
-  .view-tab {
-    flex: 1;
-  }
-
-  .person-legend,
-  .weather-strip {
-    padding-left: 12px;
-    padding-right: 12px;
-    overflow-x: auto;
+  .date-view-header {
+    padding: 10px 16px 0;
   }
 
   .grid,
-  .week-view {
-    padding-left: 8px;
-    padding-right: 8px;
-    margin-left: 8px;
-    margin-right: 8px;
+  .schedule-view,
+  .main-view {
+    padding-left: 12px;
+    padding-right: 12px;
   }
 
-  .grid {
-    margin: 0;
+  .hour-grid-view,
+  .meal-grid-view {
+    margin-left: 12px;
+    margin-right: 12px;
   }
 
   .day-cell {
@@ -960,11 +963,6 @@ select.field {
   .event-chip {
     font-size: 9px;
     padding: 1px 4px;
-  }
-
-  .schedule-view {
-    padding-left: 12px;
-    padding-right: 12px;
   }
 
   .side-panel {
