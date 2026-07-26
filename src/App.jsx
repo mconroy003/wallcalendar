@@ -204,7 +204,7 @@ export default function App() {
       <div className="header">
         <div className="header-clock">
           <div className="header-time">
-            {now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+            {now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}
           </div>
           <div className="header-date">
             {now.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}

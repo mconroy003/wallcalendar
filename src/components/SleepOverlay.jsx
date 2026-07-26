@@ -11,7 +11,7 @@ export default function SleepOverlay() {
   return (
     <div className="sleep-overlay">
       <div className="sleep-clock">
-        {now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+        {now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}
       </div>
       <div className="sleep-date">
         {now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}

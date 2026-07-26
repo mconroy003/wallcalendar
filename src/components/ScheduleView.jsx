@@ -41,7 +41,7 @@ export default function ScheduleView({ events, people, onEventTap }) {
               <div key={ev.id} className="schedule-card" onClick={(e) => onEventTap?.(ev, e)}>
                 <span className="schedule-bar" style={{ background: color }} />
                 <span className="schedule-time">
-                  {ev.all_day ? 'All day' : new Date(ev.start_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                  {ev.all_day ? 'All day' : new Date(ev.start_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}
                 </span>
                 <span className="schedule-title">{ev.title}</span>
                 <span className="schedule-person-chip" style={{ background: color }}>

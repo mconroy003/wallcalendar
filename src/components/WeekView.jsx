@@ -20,7 +20,7 @@ function minutesSinceMidnight(date) {
 }
 
 function timeLabel(iso) {
-  return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })
 }
 
 // Groups events into overlap clusters, then greedily assigns each a column
