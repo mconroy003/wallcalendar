@@ -187,6 +187,17 @@ export default function SettingsPanel({
         </div>
 
         <div className="list-block">
+          <div className="list-block-title">Tabs</div>
+          <label className="checkbox-row">
+            <input
+              type="checkbox" checked={settings.chores_enabled ?? true} disabled={locked}
+              onChange={e => onSave({ chores_enabled: e.target.checked })}
+            />
+            <span>Show Chores tab</span>
+          </label>
+        </div>
+
+        <div className="list-block">
           <div className="list-block-title">Weather location</div>
           <label className="field-label">Latitude</label>
           <input className="field" inputMode="decimal" value={lat} onChange={e => setLat(e.target.value)} />

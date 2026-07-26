@@ -180,6 +180,10 @@ create table settings (
   parental_pin_hash text,
   weather_lat numeric,
   weather_lon numeric,
+  -- Per-household feature flags. Just chores for now -- add more columns
+  -- here as other tabs need to be optional, rather than a config table,
+  -- since this is a low-cardinality "does this household use this?" set.
+  chores_enabled boolean not null default true,
   updated_at timestamptz not null default now()
 );
 

@@ -9,6 +9,7 @@ const DEFAULTS = {
   parental_pin_hash: null,
   weather_lat: 41.8461,
   weather_lon: -88.3084,
+  chores_enabled: true,
 }
 
 // Lightweight hash so the PIN isn't sitting in the DB as plaintext.
@@ -69,6 +70,7 @@ export function useSettings() {
       parental_pin_hash: next.parental_pin_hash,
       weather_lat: next.weather_lat,
       weather_lon: next.weather_lon,
+      chores_enabled: next.chores_enabled,
       updated_at: new Date().toISOString(),
     })
   }, [demoMode, settings])

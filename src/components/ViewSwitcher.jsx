@@ -12,11 +12,12 @@ const VIEWS = [
   { id: 'weather', label: 'Weather' },
 ]
 
-export default function ViewSwitcher({ view, onChange }) {
+export default function ViewSwitcher({ view, onChange, choresEnabled = true }) {
   const scrollRef = useDragScroll('x')
+  const views = choresEnabled ? VIEWS : VIEWS.filter(v => v.id !== 'chores')
   return (
     <div className="view-switcher drag-scroll" ref={scrollRef}>
-      {VIEWS.map(v => (
+      {views.map(v => (
         <button
           key={v.id}
           className={`view-tab${view === v.id ? ' active' : ''}`}

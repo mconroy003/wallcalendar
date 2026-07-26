@@ -101,6 +101,13 @@ export default function App() {
     return () => clearInterval(t)
   }, [])
 
+  // Flipping the Chores feature flag off while someone's sitting on that
+  // tab would otherwise leave them staring at a view with no way back to
+  // it in the switcher.
+  useEffect(() => {
+    if (view === 'chores' && settings.chores_enabled === false) setView('month')
+  }, [view, settings.chores_enabled])
+
   const cells = useMemo(() => buildMonthMatrix(viewYear, viewMonth), [viewYear, viewMonth])
 
   const weekDays = useMemo(() => {
@@ -278,7 +285,7 @@ export default function App() {
         </div>
       </div>
 
-      <ViewSwitcher view={view} onChange={setView} />
+      <ViewSwitcher view={view} onChange={setView} choresEnabled={settings.chores_enabled !== false} />
 
       <div className="view-content">
         {view === 'month' && (
