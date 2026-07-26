@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useDragScroll } from '../hooks/useDragScroll'
+import AddProjectModal from './AddProjectModal'
 
 const SIZES = ['small', 'medium', 'large']
 const PRIORITIES = ['low', 'medium', 'high']
@@ -20,20 +21,16 @@ function groupByPriority(items) {
 }
 
 export default function ProjectsView({ projects, onAdd, onUpdate, onDelete, locked }) {
-  const [title, setTitle] = useState('')
-  const [newSize, setNewSize] = useState('medium')
-  const [newPriority, setNewPriority] = useState('medium')
   const [editingId, setEditingId] = useState(null)
   const [editValue, setEditValue] = useState('')
+  const [adding, setAdding] = useState(false)
   // Which item's size/priority chip row is expanded -- one at a time.
   const [pickerFor, setPickerFor] = useState(null) // { id, field: 'size' | 'priority' }
   const scrollRef = useDragScroll('y')
 
-  function submit() {
-    const text = title.trim()
-    if (!text) return
-    onAdd({ title: text, size: newSize, priority: newPriority })
-    setTitle('')
+  function submitAdd(input) {
+    onAdd(input)
+    setAdding(false)
   }
   function startEdit(item) {
     if (locked) return
@@ -148,41 +145,13 @@ export default function ProjectsView({ projects, onAdd, onUpdate, onDelete, lock
       {projects.length === 0 && <div className="week-col-empty">No house projects yet</div>}
 
       {!locked && (
-        <div className="list-add-row-stacked">
-          <input
-            className="field"
-            autoComplete="off"
-            placeholder="New project"
-            value={title}
-            onChange={e => setTitle(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && submit()}
-          />
-          <label className="field-label">Size</label>
-          <div className="who-row">
-            {SIZES.map(s => (
-              <button
-                key={s} type="button"
-                className={`who-chip ${newSize === s ? 'selected' : ''}`}
-                onClick={() => setNewSize(s)}
-              >
-                {cap(s)}
-              </button>
-            ))}
-          </div>
-          <label className="field-label">Priority</label>
-          <div className="who-row">
-            {PRIORITIES.map(p => (
-              <button
-                key={p} type="button"
-                className={`who-chip ${newPriority === p ? 'selected' : ''}`}
-                onClick={() => setNewPriority(p)}
-              >
-                {cap(p)}
-              </button>
-            ))}
-          </div>
-          <button className="btn primary" onClick={submit}>Add project</button>
-        </div>
+        <button className="btn primary" style={{ width: '100%' }} onClick={() => setAdding(true)}>
+          + Add project
+        </button>
+      )}
+
+      {adding && (
+        <AddProjectModal onClose={() => setAdding(false)} onAdd={submitAdd} />
       )}
     </div>
   )

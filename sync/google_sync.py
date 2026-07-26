@@ -20,6 +20,7 @@ the failure mode is "the edit you just made on the wall sticks".
 
 import os
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
@@ -30,6 +31,23 @@ WINDOW_PAST_DAYS = 30
 WINDOW_FUTURE_DAYS = 365
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _local_tz():
+    """The Pi's own configured timezone (America/Chicago) -- Google's
+    all-day `date` fields are plain calendar dates with no timezone of
+    their own, so they only round-trip correctly if we treat them as
+    midnight in *this household's* local time, not literally UTC
+    midnight. Tagging them UTC instead (the previous behavior) silently
+    shifted every all-day event onto the previous local day, since
+    Chicago is hours behind UTC -- e.g. a July 26 all-day event became
+    "2026-07-26T00:00:00Z", which reads as July 25, ~7pm in Chicago.
+    """
+    try:
+        with open("/etc/timezone") as f:
+            return ZoneInfo(f.read().strip())
+    except Exception:
+        return datetime.now().astimezone().tzinfo
 
 
 def _service():
@@ -44,14 +62,16 @@ def _to_google(event):
         "description": event.get("notes"),
     }
     if event.get("all_day"):
-        start = datetime.fromisoformat(event["start_time"].replace("Z", "+00:00"))
+        tz = _local_tz()
+        start = datetime.fromisoformat(event["start_time"].replace("Z", "+00:00")).astimezone(tz)
         end_raw = event.get("end_time")
-        end = datetime.fromisoformat(end_raw.replace("Z", "+00:00")) if end_raw else start + timedelta(days=1)
-        # Google treats all-day end dates as exclusive.
-        if end.date() <= start.date():
-            end = start + timedelta(days=1)
+        end = datetime.fromisoformat(end_raw.replace("Z", "+00:00")).astimezone(tz) if end_raw else start
+        # We store the last inclusive day; Google's all-day end date is
+        # exclusive (the day after the actual last day), so shift it
+        # forward by one to translate between the two conventions.
+        end_date = max(end.date(), start.date()) + timedelta(days=1)
         body["start"] = {"date": start.date().isoformat()}
-        body["end"] = {"date": end.date().isoformat()}
+        body["end"] = {"date": end_date.isoformat()}
     else:
         body["start"] = {"dateTime": event["start_time"]}
         body["end"] = {"dateTime": event.get("end_time") or event["start_time"]}
@@ -68,8 +88,21 @@ def _from_google(item, source, household_id):
     all_day = "date" in start
 
     if all_day:
-        start_time = datetime.fromisoformat(start["date"]).replace(tzinfo=timezone.utc)
-        end_time = datetime.fromisoformat(end["date"]).replace(tzinfo=timezone.utc) if end.get("date") else None
+        # Google's all-day `date` fields are plain calendar dates with no
+        # timezone of their own -- they only mean the right day if we
+        # anchor them to the household's actual local time (see _local_tz).
+        tz = _local_tz()
+        start_time = datetime.fromisoformat(start["date"]).replace(tzinfo=tz)
+        if end.get("date"):
+            # Undo Google's exclusive end-date convention (day after the
+            # last day) back to our inclusive one (end of the last day
+            # itself), so it round-trips the same regardless of which
+            # side an all-day event was created on.
+            last_day = datetime.fromisoformat(end["date"]).date() - timedelta(days=1)
+            last_day = max(last_day, start_time.date())
+            end_time = datetime(last_day.year, last_day.month, last_day.day, 23, 59, tzinfo=tz)
+        else:
+            end_time = None
     else:
         if not start.get("dateTime"):
             return None

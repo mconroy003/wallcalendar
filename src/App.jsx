@@ -36,6 +36,17 @@ function dateKey(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+// Multi-day events (a vacation, a trip) need to show up on every day they
+// span, not just their start day -- dateKey's YYYY-MM-DD strings sort
+// lexicographically the same as chronologically, so plain string
+// comparison works here.
+function eventOverlapsDay(event, day) {
+  const key = dateKey(day)
+  const startKey = dateKey(new Date(event.start_time))
+  const endKey = event.end_time ? dateKey(new Date(event.end_time)) : startKey
+  return key >= startKey && key <= endKey
+}
+
 function weekRangeLabel(days) {
   const start = days[0], end = days[days.length - 1]
   const startStr = start.toLocaleDateString([], { month: 'short', day: 'numeric' })
@@ -306,7 +317,7 @@ export default function App() {
             <div className="grid">
               {cells.map((d, i) => {
                 const key = dateKey(d)
-                const dayEvents = filteredEvents.filter(e => dateKey(new Date(e.start_time)) === key)
+                const dayEvents = filteredEvents.filter(e => eventOverlapsDay(e, d))
                 const otherMonth = d.getMonth() !== viewMonth
                 const isToday = isSameDay(d, today)
                 const visible = dayEvents.slice(0, 2)

@@ -26,6 +26,14 @@ function hasTimeOfDay(d) {
   return d.getHours() !== 0 || d.getMinutes() !== 0
 }
 
+// Date-only comparison -- DatePicker values carry a time-of-day component
+// that's never meaningful (see its own comment), so straight Date
+// comparison would misfire around it.
+function isBefore(a, b) {
+  return new Date(a.getFullYear(), a.getMonth(), a.getDate())
+    < new Date(b.getFullYear(), b.getMonth(), b.getDate())
+}
+
 /**
  * Create/edit/delete an event.
  *
@@ -41,6 +49,9 @@ export default function EventEditor({ event, day, people, readOnly, onCancel, on
   const [title, setTitle] = useState(event?.title || '')
   const [allDay, setAllDay] = useState(event?.all_day ?? false)
   const [date, setDate] = useState(initialStart)
+  // Defaults to the same day as the start -- most events are single-day.
+  // Set it later than the start and it's a multi-day event.
+  const [endDate, setEndDate] = useState(initialEnd || initialStart)
   const [startTime, setStartTime] = useState(
     event && !event.all_day ? to12Hour(initialStart)
       : hasTimeOfDay(day) ? to12Hour(day)
@@ -74,18 +85,29 @@ export default function EventEditor({ event, day, people, readOnly, onCancel, on
     setPersonId(id)
   }
 
+  // Moving the start date past the end date would make an invalid range --
+  // drag the end date along with it rather than silently rejecting the tap.
+  function changeStartDate(d) {
+    setDate(d)
+    setEndDate(prev => (isBefore(prev, d) ? d : prev))
+  }
+
+  function changeEndDate(d) {
+    setEndDate(isBefore(d, date) ? date : d)
+  }
+
   function submit() {
     if (!title.trim()) return
 
     const start = new Date(date)
-    const end = new Date(date)
+    const end = new Date(endDate)
 
     if (allDay) {
       start.setHours(0, 0, 0, 0)
       end.setHours(23, 59, 0, 0)
     } else {
       const s = apply12Hour(date, startTime)
-      let e = apply12Hour(date, endTime)
+      let e = apply12Hour(endDate, endTime)
       if (e <= s) e.setDate(e.getDate() + 1) // runs past midnight
       start.setTime(s.getTime())
       end.setTime(e.getTime())
@@ -125,9 +147,6 @@ export default function EventEditor({ event, day, people, readOnly, onCancel, on
             disabled={readOnly} autoFocus={!editing}
           />
 
-          <label className="field-label">Date</label>
-          <DatePicker value={date} onChange={setDate} disabled={readOnly} />
-
           <label className="checkbox-row">
             <input
               type="checkbox" checked={allDay}
@@ -136,18 +155,29 @@ export default function EventEditor({ event, day, people, readOnly, onCancel, on
             <span>All day</span>
           </label>
 
-          {!allDay && (
-            <div className="time-row">
+          <label className="field-label">Starts</label>
+          <div className="time-row">
+            <div style={{ flex: 1 }}>
+              <DatePicker value={date} onChange={changeStartDate} disabled={readOnly} />
+            </div>
+            {!allDay && (
               <div style={{ flex: 1 }}>
-                <label className="field-label">Starts</label>
                 <TimePicker value={startTime} onChange={setStartTime} disabled={readOnly} />
               </div>
+            )}
+          </div>
+
+          <label className="field-label">Ends</label>
+          <div className="time-row">
+            <div style={{ flex: 1 }}>
+              <DatePicker value={endDate} onChange={changeEndDate} disabled={readOnly} />
+            </div>
+            {!allDay && (
               <div style={{ flex: 1 }}>
-                <label className="field-label">Ends</label>
                 <TimePicker value={endTime} onChange={setEndTime} disabled={readOnly} />
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
           <label className="field-label" htmlFor="ev-location">Location (optional)</label>
           <input

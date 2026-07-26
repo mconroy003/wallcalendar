@@ -23,6 +23,21 @@ function timeLabel(iso) {
   return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })
 }
 
+function dateKey(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+// A multi-day all-day event (a trip, a vacation) needs to show in the
+// all-day row of every day it spans, not just its start day. Timed events
+// stay matched to their exact start day -- the hour grid has nowhere
+// sensible to render a single time-slot block across multiple day columns.
+function eventOverlapsDay(event, day) {
+  const key = dateKey(day)
+  const startKey = dateKey(new Date(event.start_time))
+  const endKey = event.end_time ? dateKey(new Date(event.end_time)) : startKey
+  return key >= startKey && key <= endKey
+}
+
 // Groups events into overlap clusters, then greedily assigns each a column
 // within its cluster so overlapping events sit side by side instead of on
 // top of each other, the way Google Calendar lays out a busy day.
@@ -182,10 +197,11 @@ export default function WeekView({ days, events, people, onDayTap, onEventTap })
           ))}
         </div>
         {days.map(day => {
-          const dayEvents = events.filter(e => {
-            const start = new Date(e.all_day ? e.start_time : e.start_time)
-            return start.toDateString() === day.toDateString()
-          })
+          const dayEvents = events.filter(e => (
+            e.all_day
+              ? eventOverlapsDay(e, day)
+              : new Date(e.start_time).toDateString() === day.toDateString()
+          ))
           return (
             <DayColumn
               key={day.toISOString()}
