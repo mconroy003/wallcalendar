@@ -171,6 +171,18 @@ create table meal_plan (
 
 create index meal_plan_household_date_idx on meal_plan (household_id, for_date);
 
+-- House Projects tab: a to-do list for bigger household projects, tagged by
+-- size and priority instead of grocery-style aisle categories.
+create table house_projects (
+  id uuid primary key default uuid_generate_v4(),
+  household_id uuid references households(id) on delete cascade not null,
+  title text not null,
+  size text not null default 'medium' check (size in ('small', 'medium', 'large')),
+  priority text not null default 'medium' check (priority in ('low', 'medium', 'high')),
+  done boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
 -- Singleton-ish per-household config: sleep schedule, parental lock PIN hash,
 -- weather location. Keeping this as key/value keeps future additions cheap.
 create table settings (
@@ -200,7 +212,7 @@ create table devices (
 -- app has no way to hear about it and the UI just sits there unchanged.
 alter publication supabase_realtime add table
   events, tasks, task_completions, lists, list_items, settings, people, calendar_sources,
-  recipes, recipe_ingredients, meal_plan;
+  recipes, recipe_ingredients, meal_plan, house_projects;
 
 -- === Row Level Security ===
 -- Every table is scoped to households the logged-in user belongs to.
@@ -221,6 +233,7 @@ alter table devices enable row level security;
 alter table recipes enable row level security;
 alter table recipe_ingredients enable row level security;
 alter table meal_plan enable row level security;
+alter table house_projects enable row level security;
 
 create function is_household_member(hid uuid) returns boolean as $$
   select exists (
@@ -256,7 +269,7 @@ do $$
 declare
   t text;
 begin
-  foreach t in array array['people', 'calendar_sources', 'events', 'tasks', 'lists', 'settings', 'devices', 'recipes', 'meal_plan']
+  foreach t in array array['people', 'calendar_sources', 'events', 'tasks', 'lists', 'settings', 'devices', 'recipes', 'meal_plan', 'house_projects']
   loop
     execute format('create policy "read own household" on %I for select using (is_household_member(household_id));', t);
     execute format('create policy "edit own household" on %I for insert with check (can_edit_household(household_id));', t);

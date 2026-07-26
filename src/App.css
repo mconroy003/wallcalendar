@@ -1450,6 +1450,18 @@ select.field {
   margin: -4px 0 10px 50px;
 }
 
+/* House Projects -- priority tag gets a color accent so the highest-
+   priority items visually stand out in their grouped section, on top of
+   already being grouped priority-first. */
+.project-priority-tag.priority-high {
+  color: var(--red);
+  border-color: var(--red);
+}
+
+.project-priority-tag.priority-low {
+  opacity: 0.7;
+}
+
 /* Weather tab -- 5-day forecast (see WeatherView.jsx). */
 .weather-row {
   gap: 14px;

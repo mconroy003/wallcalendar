@@ -70,7 +70,12 @@ function demoData() {
   const mealPlan = [
     { id: 'm1', for_date: dateKey(today), meal_type: 'dinner', recipe_id: 'r1', title: null },
   ]
-  return { people, events, tasks, taskCompletions: [], lists, sources, recipes, mealPlan }
+  const houseProjects = [
+    { id: 'hp1', title: 'Repaint the deck', size: 'large', priority: 'medium', done: false },
+    { id: 'hp2', title: 'Fix squeaky door hinge', size: 'small', priority: 'low', done: false },
+    { id: 'hp3', title: 'Replace water heater', size: 'large', priority: 'high', done: false },
+  ]
+  return { people, events, tasks, taskCompletions: [], lists, sources, recipes, mealPlan, houseProjects }
 }
 
 export function useCalendarData() {
@@ -82,6 +87,7 @@ export function useCalendarData() {
   const [sources, setSources] = useState([])
   const [recipes, setRecipes] = useState([])
   const [mealPlan, setMealPlan] = useState([])
+  const [houseProjects, setHouseProjects] = useState([])
   const [loading, setLoading] = useState(true)
   const demoMode = !SUPABASE_CONFIGURED
 
@@ -96,6 +102,7 @@ export function useCalendarData() {
       setSources(d.sources)
       setRecipes(d.recipes)
       setMealPlan(d.mealPlan)
+      setHouseProjects(d.houseProjects)
       setLoading(false)
       return
     }
@@ -105,7 +112,7 @@ export function useCalendarData() {
     const windowEnd = new Date()
     windowEnd.setDate(windowEnd.getDate() + 120)
 
-    const [peopleRes, eventsRes, tasksRes, completionsRes, listsRes, itemsRes, sourcesRes, recipesRes, ingredientsRes, mealPlanRes] = await Promise.all([
+    const [peopleRes, eventsRes, tasksRes, completionsRes, listsRes, itemsRes, sourcesRes, recipesRes, ingredientsRes, mealPlanRes, projectsRes] = await Promise.all([
       supabase.from('people').select('*').eq('household_id', HOUSEHOLD_ID),
       supabase.from('events').select('*')
         .eq('household_id', HOUSEHOLD_ID)
@@ -123,6 +130,7 @@ export function useCalendarData() {
         .eq('household_id', HOUSEHOLD_ID)
         .gte('for_date', dateKey(windowStart))
         .lte('for_date', dateKey(windowEnd)),
+      supabase.from('house_projects').select('*').eq('household_id', HOUSEHOLD_ID),
     ])
 
     setPeople(peopleRes.data || [])
@@ -139,6 +147,7 @@ export function useCalendarData() {
       ingredients: (ingredientsRes.data || []).filter(i => i.recipe_id === r.id).map(i => i.text),
     })))
     setMealPlan(mealPlanRes.data || [])
+    setHouseProjects(projectsRes.data || [])
     setLoading(false)
   }, [demoMode])
 
@@ -155,6 +164,7 @@ export function useCalendarData() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'recipes', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'recipe_ingredients' }, loadAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'meal_plan', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'house_projects', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
       .subscribe()
 
     return () => { supabase.removeChannel(channel) }
@@ -410,13 +420,43 @@ export function useCalendarData() {
     await loadAll()
   }, [demoMode, loadAll])
 
+  const addHouseProject = useCallback(async ({ title, size = 'medium', priority = 'medium' }) => {
+    if (demoMode) {
+      setHouseProjects(prev => [...prev, { id: `local-${Date.now()}`, title, size, priority, done: false }])
+      return
+    }
+    await supabase.from('house_projects').insert({
+      household_id: HOUSEHOLD_ID, title, size, priority, done: false,
+    })
+    await loadAll()
+  }, [demoMode, loadAll])
+
+  const updateHouseProject = useCallback(async (id, patch) => {
+    if (demoMode) {
+      setHouseProjects(prev => prev.map(p => p.id === id ? { ...p, ...patch } : p))
+      return
+    }
+    await supabase.from('house_projects').update(patch).eq('id', id)
+    await loadAll()
+  }, [demoMode, loadAll])
+
+  const deleteHouseProject = useCallback(async (id) => {
+    if (demoMode) {
+      setHouseProjects(prev => prev.filter(p => p.id !== id))
+      return
+    }
+    await supabase.from('house_projects').delete().eq('id', id)
+    await loadAll()
+  }, [demoMode, loadAll])
+
   return {
-    people, events, tasks, taskCompletions, lists, sources, recipes, mealPlan, loading, demoMode,
+    people, events, tasks, taskCompletions, lists, sources, recipes, mealPlan, houseProjects, loading, demoMode,
     writableSource,
     addEvent, updateEvent, deleteEvent,
     toggleTaskCompletion, addTask, updateTask, deleteTask,
     toggleListItem, addListItem, updateListItem, deleteListItem, dateKey,
     addPerson, updatePerson, deletePerson,
     addRecipe, deleteRecipe, addMealPlanEntry, deleteMealPlanEntry, addGroceryItems,
+    addHouseProject, updateHouseProject, deleteHouseProject,
   }
 }

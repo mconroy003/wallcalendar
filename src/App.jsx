@@ -13,6 +13,7 @@ import MealPlanView from './components/MealPlanView'
 import AssignMealModal from './components/AssignMealModal'
 import RecipeImportModal from './components/RecipeImportModal'
 import RecipeDetailModal from './components/RecipeDetailModal'
+import ProjectsView from './components/ProjectsView'
 import WeatherView from './components/WeatherView'
 import SettingsPanel from './components/SettingsPanel'
 import SharePanel from './components/SharePanel'
@@ -74,6 +75,7 @@ export default function App() {
     toggleListItem, addListItem, updateListItem, deleteListItem,
     addPerson, updatePerson, deletePerson,
     recipes, mealPlan, addRecipe, deleteRecipe, addMealPlanEntry, deleteMealPlanEntry, addGroceryItems,
+    houseProjects, addHouseProject, updateHouseProject, deleteHouseProject,
   } = useCalendarData()
   const { settings, save: saveSettings } = useSettings()
   const asleep = useSleepMode(settings.sleep_start, settings.sleep_end)
@@ -420,6 +422,16 @@ export default function App() {
               locked={locked}
             />
           </div>
+        )}
+
+        {view === 'projects' && (
+          <ProjectsView
+            projects={houseProjects}
+            onAdd={addHouseProject}
+            onUpdate={updateHouseProject}
+            onDelete={deleteHouseProject}
+            locked={locked}
+          />
         )}
 
         {view === 'weather' && (

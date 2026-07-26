@@ -9,6 +9,7 @@ const VIEWS = [
   { id: 'todo', label: 'To-Do' },
   { id: 'grocery', label: 'Grocery' },
   { id: 'meals', label: 'Meals' },
+  { id: 'projects', label: 'Projects' },
   { id: 'weather', label: 'Weather' },
 ]
 
