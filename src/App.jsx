@@ -1,15 +1,16 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import './App.css'
 import { useCalendarData } from './hooks/useCalendarData'
 import ViewSwitcher from './components/ViewSwitcher'
-import PersonLegend from './components/PersonLegend'
+import PersonFilter from './components/PersonFilter'
+import WeatherPill from './components/WeatherPill'
 import WeekView from './components/WeekView'
 import ScheduleView from './components/ScheduleView'
-import TasksPanel from './components/TasksPanel'
-import ListsPanel from './components/ListsPanel'
+import ChoresView from './components/ChoresView'
+import TodoView from './components/TodoView'
+import GroceryView from './components/GroceryView'
 import SettingsPanel from './components/SettingsPanel'
 import SharePanel from './components/SharePanel'
-import WeatherStrip from './components/WeatherStrip'
 import SleepOverlay from './components/SleepOverlay'
 import SignIn from './components/SignIn'
 import EventEditor from './components/EventEditor'
@@ -17,6 +18,7 @@ import { useAuth } from './hooks/useAuth'
 import { useSettings, hashPin } from './hooks/useSettings'
 import { useSleepMode } from './hooks/useSleepMode'
 import { useKeyboardAvoidance } from './hooks/useKeyboardAvoidance'
+import { useTheme } from './hooks/useTheme'
 
 const WEEKDAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
 const MONTH_NAMES = [
@@ -41,8 +43,11 @@ function buildMonthMatrix(year, month) {
   return cells
 }
 
+// Shared events (person_id null, i.e. "Family"/everyone) always show
+// regardless of who's selected in the header filter.
 function personColor(people, personId) {
-  return people.find(p => p.id === personId)?.color || '#70757a'
+  if (!personId) return 'var(--today-blue)'
+  return people.find(p => p.id === personId)?.color || 'var(--text-muted)'
 }
 
 export default function App() {
@@ -57,6 +62,7 @@ export default function App() {
   } = useCalendarData()
   const { settings, save: saveSettings } = useSettings()
   const asleep = useSleepMode(settings.sleep_start, settings.sleep_end)
+  const { theme, toggle: toggleTheme } = useTheme()
   useKeyboardAvoidance()
 
   const [view, setView] = useState('month')
@@ -65,8 +71,15 @@ export default function App() {
   const [weekAnchor] = useState(today)
   const [selectedDay, setSelectedDay] = useState(null)
   const [editingEvent, setEditingEvent] = useState(null)
-  const [activePanel, setActivePanel] = useState(null) // 'tasks' | 'lists' | 'settings'
+  const [activePanel, setActivePanel] = useState(null) // 'settings' | 'share'
   const [locked, setLocked] = useState(false)
+  const [filterPerson, setFilterPerson] = useState(null)
+  const [now, setNow] = useState(new Date())
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 30000)
+    return () => clearInterval(t)
+  }, [])
 
   const cells = useMemo(() => buildMonthMatrix(viewYear, viewMonth), [viewYear, viewMonth])
 
@@ -80,6 +93,13 @@ export default function App() {
       return d
     })
   }, [weekAnchor])
+
+  // Family/shared events (person_id null) always stay visible; a person
+  // filter only narrows down everyone *else's* events.
+  const filteredEvents = useMemo(() => {
+    if (!filterPerson) return events
+    return events.filter(e => !e.person_id || e.person_id === filterPerson)
+  }, [events, filterPerson])
 
   function goToMonth(delta) {
     let m = viewMonth + delta, y = viewYear
@@ -136,6 +156,8 @@ export default function App() {
     closeEditor()
   }
 
+  const todoLists = lists.filter(l => l.kind === 'todo')
+  const groceryLists = lists.filter(l => l.kind === 'grocery')
 
   if (checking) {
     return <div className="signin-screen"><div className="signin-card">Loading…</div></div>
@@ -148,90 +170,130 @@ export default function App() {
   return (
     <div className="board">
       <div className="header">
-        <div className="header-left">
-          {view === 'month' ? (
-            <>
-              <span className="month-name">{MONTH_NAMES[viewMonth]}</span>
-              <span className="month-year">{viewYear}</span>
-            </>
-          ) : (
-            <>
-              <span className="month-name">{MONTH_NAMES[today.getMonth()]}</span>
-              <span className="month-year">{today.getFullYear()}</span>
-            </>
-          )}
+        <div className="header-clock">
+          <div className="header-time">
+            {now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+          </div>
+          <div className="header-date">
+            {now.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}
+          </div>
           {demoMode && <span className="demo-badge">Demo data — connect Supabase</span>}
         </div>
-        <ViewSwitcher view={view} onChange={setView} />
-        <div className="header-nav">
-          {view === 'month' && (
-            <>
-              <button className="nav-btn" onClick={() => goToMonth(-1)} aria-label="Previous month">‹</button>
-              <button className="today-btn" onClick={goToday}>Today</button>
-              <button className="nav-btn" onClick={() => goToMonth(1)} aria-label="Next month">›</button>
-            </>
-          )}
-          <button className="nav-btn" onClick={() => setActivePanel('tasks')} aria-label="Chores">✓</button>
-          <button className="nav-btn" onClick={() => setActivePanel('lists')} aria-label="Lists">≡</button>
-          <button className="nav-btn" onClick={() => setActivePanel('share')} aria-label="Share access">⇪</button>
-          <button className="nav-btn" onClick={() => setActivePanel('settings')} aria-label="Settings">⚙</button>
-          <button className="add-btn" onClick={() => openAdd(today)} aria-label="Add event">+</button>
+
+        <WeatherPill lat={settings.weather_lat} lon={settings.weather_lon} />
+
+        <div className="header-right">
+          <PersonFilter people={people} filterPerson={filterPerson} onSelect={setFilterPerson} />
+          <button className="icon-btn" onClick={toggleTheme} aria-label="Toggle theme">
+            {theme === 'dark' ? (
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z" fill="var(--today-blue)" /></svg>
+            ) : (
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="5" fill="var(--today-blue)" /><g stroke="var(--today-blue)" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="1" x2="12" y2="4" /><line x1="12" y1="20" x2="12" y2="23" /><line x1="1" y1="12" x2="4" y2="12" /><line x1="20" y1="12" x2="23" y2="12" /><line x1="4.2" y1="4.2" x2="6.3" y2="6.3" /><line x1="17.7" y1="17.7" x2="19.8" y2="19.8" /><line x1="4.2" y1="19.8" x2="6.3" y2="17.7" /><line x1="17.7" y1="6.3" x2="19.8" y2="4.2" /></g></svg>
+            )}
+          </button>
+          <button className="icon-btn" onClick={() => setActivePanel('share')} aria-label="Share access">⇪</button>
+          <button className="icon-btn" onClick={() => setActivePanel('settings')} aria-label="Settings">⚙</button>
+          <button className="add-btn" onClick={() => openAdd(now)} aria-label="Add event">+</button>
         </div>
       </div>
 
-      <PersonLegend people={people} />
-      <WeatherStrip lat={settings.weather_lat} lon={settings.weather_lon} />
+      <ViewSwitcher view={view} onChange={setView} />
 
-      {view === 'month' && (
-        <>
-          <div className="weekday-row">
-            {WEEKDAYS.map(w => <div key={w} className="weekday">{w}</div>)}
+      <div className="view-content">
+        {view === 'month' && (
+          <div className="month-view">
+            <div className="month-view-header">
+              <div className="month-view-label">{MONTH_NAMES[viewMonth]} {viewYear}</div>
+              <div className="header-nav">
+                <button className="nav-btn" onClick={() => goToMonth(-1)} aria-label="Previous month">‹</button>
+                <button className="today-btn" onClick={goToday}>Today</button>
+                <button className="nav-btn" onClick={() => goToMonth(1)} aria-label="Next month">›</button>
+              </div>
+            </div>
+            <div className="weekday-row">
+              {WEEKDAYS.map(w => <div key={w} className="weekday">{w}</div>)}
+            </div>
+            <div className="grid">
+              {cells.map((d, i) => {
+                const key = dateKey(d)
+                const dayEvents = filteredEvents.filter(e => dateKey(new Date(e.start_time)) === key)
+                const otherMonth = d.getMonth() !== viewMonth
+                const isToday = isSameDay(d, today)
+                const visible = dayEvents.slice(0, 2)
+                const overflow = dayEvents.length - visible.length
+
+                return (
+                  <div
+                    key={i}
+                    className={`day-cell${otherMonth ? ' other-month' : ''}${isToday ? ' today' : ''}`}
+                    onClick={() => openAdd(d)}
+                  >
+                    <div className="day-number">{d.getDate()}</div>
+                    {visible.map(ev => {
+                      const color = personColor(people, ev.person_id)
+                      return (
+                        <div
+                          key={ev.id}
+                          className="event-chip"
+                          style={{
+                            background: `color-mix(in srgb, ${color} 18%, var(--panel))`,
+                            borderLeftColor: color,
+                          }}
+                          onClick={(e) => openEvent(ev, e)}
+                        >
+                          {ev.title}
+                        </div>
+                      )
+                    })}
+                    {overflow > 0 && <div className="event-more">+{overflow} more</div>}
+                  </div>
+                )
+              })}
+            </div>
           </div>
-          <div className="grid">
-            {cells.map((d, i) => {
-              const key = dateKey(d)
-              const dayEvents = events.filter(e => dateKey(new Date(e.start_time)) === key)
-              const otherMonth = d.getMonth() !== viewMonth
-              const isToday = isSameDay(d, today)
-              const visible = dayEvents.slice(0, 2)
-              const overflow = dayEvents.length - visible.length
+        )}
 
-              return (
-                <div
-                  key={i}
-                  className={`day-cell${otherMonth ? ' other-month' : ''}${isToday ? ' today' : ''}`}
-                  onClick={() => openAdd(d)}
-                >
-                  <div className="day-number">{d.getDate()}</div>
-                  {visible.map(ev => (
-                    <div
-                      key={ev.id}
-                      className="event-chip"
-                      style={{ background: personColor(people, ev.person_id) }}
-                      onClick={(e) => openEvent(ev, e)}
-                    >
-                      {ev.title}
-                    </div>
-                  ))}
-                  {overflow > 0 && <div className="event-more">+{overflow} more</div>}
-                </div>
-              )
-            })}
-          </div>
-        </>
-      )}
+        {view === 'week' && (
+          <WeekView days={weekDays} events={filteredEvents} people={people} onDayTap={openAdd} onEventTap={openEvent} />
+        )}
 
-      {view === 'week' && (
-        <WeekView days={weekDays} events={events} people={people} onDayTap={openAdd} onEventTap={openEvent} />
-      )}
+        {view === 'day' && (
+          <WeekView days={[today]} events={filteredEvents} people={people} onDayTap={openAdd} onEventTap={openEvent} />
+        )}
 
-      {view === 'day' && (
-        <WeekView days={[today]} events={events} people={people} onDayTap={openAdd} onEventTap={openEvent} />
-      )}
+        {view === 'schedule' && (
+          <ScheduleView events={filteredEvents} people={people} onEventTap={openEvent} />
+        )}
 
-      {view === 'schedule' && (
-        <ScheduleView events={events} people={people} onEventTap={openEvent} />
-      )}
+        {view === 'chores' && (
+          <ChoresView
+            tasks={tasks} people={people} taskCompletions={taskCompletions}
+            onToggle={toggleTaskCompletion}
+            onAdd={addTask}
+            onRename={(id, title) => updateTask(id, { title })}
+            onDelete={deleteTask}
+            locked={locked}
+          />
+        )}
+
+        {view === 'todo' && (
+          <TodoView
+            lists={todoLists} onToggleItem={toggleListItem} onAddItem={addListItem}
+            onRenameItem={(id, text) => updateListItem(id, { text })}
+            onDeleteItem={deleteListItem}
+            locked={locked}
+          />
+        )}
+
+        {view === 'grocery' && (
+          <GroceryView
+            lists={groceryLists} onToggleItem={toggleListItem} onAddItem={addListItem}
+            onRenameItem={(id, text) => updateListItem(id, { text })}
+            onDeleteItem={deleteListItem}
+            locked={locked}
+          />
+        )}
+      </div>
 
       {selectedDay && (
         <EventEditor
@@ -245,24 +307,6 @@ export default function App() {
         />
       )}
 
-      {activePanel === 'tasks' && (
-        <TasksPanel
-          tasks={tasks} people={people} taskCompletions={taskCompletions}
-          onToggle={toggleTaskCompletion}
-          onAdd={addTask}
-          onRename={(id, title) => updateTask(id, { title })}
-          onDelete={deleteTask}
-          onClose={() => setActivePanel(null)} locked={locked}
-        />
-      )}
-      {activePanel === 'lists' && (
-        <ListsPanel
-          lists={lists} onToggleItem={toggleListItem} onAddItem={addListItem}
-          onRenameItem={(id, text) => updateListItem(id, { text })}
-          onDeleteItem={deleteListItem}
-          onClose={() => setActivePanel(null)} locked={locked}
-        />
-      )}
       {activePanel === 'settings' && (
         <SettingsPanel
           settings={settings}
@@ -289,4 +333,3 @@ export default function App() {
     </div>
   )
 }
-

@@ -6,34 +6,110 @@
   background: var(--board);
 }
 
-/* Header */
+.view-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Header -- clock/date, weather pill, avatar filter + theme/share/settings. */
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 24px;
+  gap: 16px;
+  height: 64px;
+  padding: 0 24px;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
 
-.header-left {
+.header-clock {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1.2;
+  flex: none;
 }
 
-.month-name {
+.header-time {
   font-family: var(--font-mono);
-  font-weight: 500;
+  font-weight: 600;
   font-size: 22px;
   color: var(--text);
 }
 
-.month-year {
-  font-family: var(--font-mono);
-  font-weight: 400;
-  font-size: 16px;
+.header-date {
+  font-size: 13px;
   color: var(--text-muted);
+  font-weight: 700;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+
+.icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--panel-alt);
+  border: none;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex: none;
+}
+
+.icon-btn:active {
+  background: var(--panel-hover);
+}
+
+.add-btn {
+  background: var(--today-blue);
+  border: none;
+  color: #fff;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  flex: none;
+}
+
+/* Month view's own header row -- the design doesn't show month
+   navigation at all (it's a static mockup pinned to "today"), but
+   browsing to other months is real functionality worth keeping; this is
+   the least disruptive place to put it back. */
+.month-view {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.month-view-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 24px 0;
+  flex-shrink: 0;
+}
+
+.month-view-label {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 18px;
+  color: var(--text);
 }
 
 .header-nav {
@@ -68,28 +144,6 @@
   border-radius: 6px;
   font-family: var(--font-mono);
   font-size: 13px;
-}
-
-.add-btn {
-  background: var(--today-blue);
-  border: none;
-  color: #fff;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  font-size: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-}
-
-.clock {
-  font-family: var(--font-mono);
-  font-size: 15px;
-  color: var(--text-muted);
-  min-width: 80px;
-  text-align: right;
 }
 
 /* Weekday row */
@@ -165,18 +219,13 @@
   font-size: 11.5px;
   padding: 2px 7px;
   border-radius: 4px;
+  border-left: 3px solid var(--today-blue);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #fff;
-  font-weight: 500;
+  color: var(--text);
+  font-weight: 600;
 }
-
-.event-chip.blue { background: var(--blue); }
-.event-chip.green { background: var(--green); }
-.event-chip.red { background: var(--red); }
-.event-chip.purple { background: var(--purple); }
-.event-chip.orange { background: var(--orange); }
 
 .event-more {
   font-size: 11px;
@@ -301,7 +350,6 @@
   color: #fff;
 }
 
-/* Header additions */
 .demo-badge {
   font-size: 10px;
   color: var(--text-muted);
@@ -309,85 +357,102 @@
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 2px 8px;
-  margin-left: 10px;
+  margin-top: 2px;
+  align-self: flex-start;
 }
 
-/* View switcher */
+/* View switcher -- pill tabs (Day/Week/Month/Schedule/Chores/To-Do/Grocery) */
 .view-switcher {
   display: flex;
-  gap: 4px;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 20px;
   background: var(--panel-alt);
-  border-radius: 8px;
-  padding: 3px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  overflow-x: auto;
+  cursor: grab;
 }
 
 .view-tab {
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 12px;
-  padding: 6px 12px;
-  border-radius: 6px;
+  font-weight: 700;
+  font-size: 13px;
+  padding: 8px 16px;
+  border-radius: 100px;
   font-family: var(--font-body);
+  white-space: nowrap;
+  flex: none;
 }
 
 .view-tab.active {
-  background: #fff;
-  color: var(--text);
-  box-shadow: 0 1px 2px rgba(0,0,0,0.15);
+  background: var(--today-blue);
+  color: #fff;
 }
 
-/* Person legend */
-.person-legend {
-  display: flex;
-  gap: 14px;
-  padding: 8px 24px 0;
-  flex-shrink: 0;
-}
-
-.person-chip {
+/* Weather pill */
+.weather-pill {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  background: var(--panel-alt);
+  border-radius: 100px;
+  padding: 6px 14px 6px 10px;
+  flex: none;
+}
+
+.weather-pill-temp {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text);
+  font-family: var(--font-mono);
+}
+
+.weather-pill-cond {
   font-size: 12px;
   color: var(--text-muted);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.person-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-}
-
-/* Weather strip */
-.weather-strip {
+/* Header avatar filter row */
+.person-filter-row {
   display: flex;
-  gap: 18px;
-  padding: 8px 24px;
-  flex-shrink: 0;
-}
-
-.weather-day {
-  display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 8px;
+  flex: none;
+  cursor: grab;
 }
 
-.weather-dow {
-  font-size: 10px;
-  color: var(--text-muted);
-  text-transform: uppercase;
+.avatar-chip {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 13px;
+  flex: none;
+  box-shadow: none;
 }
 
-.weather-cond {
-  font-size: 11px;
-  color: var(--text);
+.avatar-chip.selected {
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--today-blue);
 }
 
-.weather-temps {
-  font-size: 11px;
-  color: var(--text-muted);
+.avatar-chip.everyone-chip {
+  background: var(--text-muted);
+}
+
+.avatar-chip.everyone-chip.selected {
+  background: var(--today-blue);
 }
 
 /* Day/Week header row -- shared between the hour grid and (via
@@ -439,8 +504,10 @@
   flex-direction: column;
   margin: 0 24px 12px;
   border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
   min-height: 0;
-  background: #fff;
+  background: var(--panel);
 }
 
 .hour-grid-headers {
@@ -554,7 +621,7 @@
   left: 0;
   right: 0;
   height: 2px;
-  background: var(--red);
+  background: var(--today-blue);
   z-index: 5;
 }
 
@@ -565,14 +632,15 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--red);
+  background: var(--today-blue);
 }
 
 /* Schedule view */
 .schedule-view {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 24px 16px;
+  padding: 16px 24px;
+  cursor: grab;
 }
 
 .schedule-group {
@@ -588,29 +656,51 @@
   margin-bottom: 6px;
 }
 
-.schedule-row {
+.schedule-card {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 5px 0;
-  font-size: 13px;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--panel);
+  border-radius: 12px;
+  margin-bottom: 6px;
+  box-shadow: 0 1px 2px var(--shadow);
 }
 
-.schedule-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
+.schedule-bar {
+  width: 4px;
+  align-self: stretch;
+  border-radius: 3px;
+  flex: none;
 }
 
 .schedule-time {
   color: var(--text-muted);
-  width: 72px;
-  flex-shrink: 0;
+  font-weight: 700;
+  font-size: 12px;
+  width: 90px;
+  flex: none;
 }
 
 .schedule-title {
+  flex: 1;
+  min-width: 0;
   color: var(--text);
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.schedule-person-chip {
+  padding: 4px 10px;
+  border-radius: 100px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  flex: none;
+  white-space: nowrap;
 }
 
 /* Side panels (tasks / lists / settings) */
@@ -624,7 +714,7 @@
 }
 
 .side-panel {
-  background: #fff;
+  background: var(--panel);
   width: 340px;
   max-width: 90vw;
   height: 100%;
@@ -811,7 +901,7 @@ select.field {
 }
 
 .signin-card {
-  background: #fff;
+  background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 28px;
@@ -942,7 +1032,7 @@ select.field {
   top: calc(100% + 4px);
   left: 0;
   right: 0;
-  background: #fff;
+  background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: 0 4px 16px rgba(0,0,0,0.18);
@@ -1118,4 +1208,133 @@ select.field {
 
 .list-add-row-stacked .field {
   margin-bottom: 0;
+}
+
+/* Main tab views -- Chores/To-Do/Grocery (see ChoresView/TodoView/
+   GroceryView.jsx). Rounded card rows, matching the schedule view's
+   existing card treatment. */
+.main-view {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 24px;
+  cursor: grab;
+}
+
+.main-view-title {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--text);
+  margin-bottom: 10px;
+}
+
+.card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.card-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  background: var(--panel);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px var(--shadow);
+}
+
+.check-box {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--border);
+  background: transparent;
+  padding: 0;
+}
+
+.check-box.checked {
+  border-color: var(--today-blue);
+  background: var(--today-blue);
+}
+
+.card-row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.card-row-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text);
+  cursor: text;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-row-title.done {
+  text-decoration: line-through;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.card-row-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.card-row-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 12px;
+  color: #fff;
+}
+
+@keyframes flamePulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.15); }
+}
+
+.streak-badge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.streak-badge .flame-icon {
+  animation: flamePulse 1.6s ease-in-out infinite;
+}
+
+.streak-badge span {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.grocery-group {
+  margin-bottom: 14px;
+}
+
+.grocery-category {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 6px;
 }

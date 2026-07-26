@@ -1,7 +1,13 @@
 import { useDragScroll } from '../hooks/useDragScroll'
 
 function personColor(people, personId) {
-  return people.find(p => p.id === personId)?.color || '#70757a'
+  if (!personId) return 'var(--today-blue)'
+  return people.find(p => p.id === personId)?.color || 'var(--text-muted)'
+}
+
+function personName(people, personId) {
+  if (!personId) return 'Family'
+  return people.find(p => p.id === personId)?.name || 'Unassigned'
 }
 
 export default function ScheduleView({ events, people, onEventTap }) {
@@ -29,15 +35,21 @@ export default function ScheduleView({ events, people, onEventTap }) {
           <div className="schedule-date">
             {group.date.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}
           </div>
-          {group.items.map(ev => (
-            <div key={ev.id} className="schedule-row" onClick={(e) => onEventTap?.(ev, e)}>
-              <span className="schedule-dot" style={{ background: personColor(people, ev.person_id) }} />
-              <span className="schedule-time">
-                {ev.all_day ? 'All day' : new Date(ev.start_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-              </span>
-              <span className="schedule-title">{ev.title}</span>
-            </div>
-          ))}
+          {group.items.map(ev => {
+            const color = personColor(people, ev.person_id)
+            return (
+              <div key={ev.id} className="schedule-card" onClick={(e) => onEventTap?.(ev, e)}>
+                <span className="schedule-bar" style={{ background: color }} />
+                <span className="schedule-time">
+                  {ev.all_day ? 'All day' : new Date(ev.start_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                </span>
+                <span className="schedule-title">{ev.title}</span>
+                <span className="schedule-person-chip" style={{ background: color }}>
+                  {personName(people, ev.person_id)}
+                </span>
+              </div>
+            )
+          })}
         </div>
       ))}
     </div>

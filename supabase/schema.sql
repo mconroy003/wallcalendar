@@ -131,6 +131,9 @@ create table list_items (
   list_id uuid references lists(id) on delete cascade not null,
   text text not null,
   done boolean not null default false,
+  -- Only meaningful for grocery-kind lists (Produce/Dairy & Eggs/Pantry/
+  -- Household/etc); null groups under "Other" in the UI.
+  category text,
   created_at timestamptz not null default now()
 );
 

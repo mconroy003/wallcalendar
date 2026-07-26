@@ -1,23 +1,35 @@
-@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Google+Sans:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito+Sans:wght@400;600;700;800&display=swap');
 
 :root {
-  --board: #ffffff;
-  --panel: #ffffff;
-  --panel-alt: #f8f9fa;
-  --panel-hover: #f1f3f4;
-  --border: #dadce0;
-  --today-blue: #1a73e8;
-  --today-blue-bg: #e8f0fe;
-  --text: #3c4043;
-  --text-muted: #70757a;
-  --text-faint: #9aa0a6;
-  --font-mono: 'Roboto', system-ui, sans-serif;
-  --font-body: 'Roboto', system-ui, sans-serif;
-  --blue: #1a73e8;
-  --green: #33b679;
-  --red: #d50000;
-  --purple: #8e24aa;
-  --orange: #f4511e;
+  --board: #FAF3EA;
+  --panel: #FFFFFF;
+  --panel-alt: #F2E6D3;
+  --panel-hover: #EAD9BC;
+  --border: #E7D9C2;
+  --today-blue: #C1663F;
+  --today-blue-bg: #F3E0D4;
+  --text: #3A2E27;
+  --text-muted: #8A7B6C;
+  --text-faint: #B3A392;
+  --font-mono: 'Fredoka', system-ui, sans-serif;
+  --font-body: 'Nunito Sans', system-ui, sans-serif;
+  --red: #C0392B;
+  --shadow: rgba(58, 46, 39, 0.12);
+}
+
+:root[data-theme="dark"] {
+  --board: #1F1712;
+  --panel: #2B2119;
+  --panel-alt: #352A20;
+  --panel-hover: #40332686;
+  --border: #4A3C2E;
+  --today-blue: #E2895F;
+  --today-blue-bg: #4A372B;
+  --text: #F3E7D8;
+  --text-muted: #B5A38C;
+  --text-faint: #7D6E5B;
+  --red: #E2685A;
+  --shadow: rgba(0, 0, 0, 0.35);
 }
 
 * {

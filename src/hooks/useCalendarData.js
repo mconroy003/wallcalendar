@@ -43,9 +43,16 @@ function demoData() {
   const lists = [
     {
       id: 'l1', name: 'Grocery list', kind: 'grocery', items: [
-        { id: 'i1', text: 'Milk', done: false },
-        { id: 'i2', text: 'Eggs', done: false },
-        { id: 'i3', text: 'Bread', done: true },
+        { id: 'i1', text: 'Milk', done: false, category: 'Dairy & Eggs' },
+        { id: 'i2', text: 'Eggs', done: false, category: 'Dairy & Eggs' },
+        { id: 'i3', text: 'Bread', done: true, category: 'Pantry' },
+        { id: 'i4', text: 'Bananas', done: false, category: 'Produce' },
+      ]
+    },
+    {
+      id: 'l2', name: 'To-Do', kind: 'todo', items: [
+        { id: 'i5', text: 'Renew car registration', done: false },
+        { id: 'i6', text: 'Return library books', done: false },
       ]
     },
   ]
@@ -217,14 +224,14 @@ export function useCalendarData() {
     await loadAll()
   }, [demoMode, loadAll])
 
-  const addListItem = useCallback(async (listId, text) => {
+  const addListItem = useCallback(async (listId, text, category = null) => {
     if (demoMode) {
       setLists(prev => prev.map(l => l.id === listId
-        ? { ...l, items: [...l.items, { id: `local-${Date.now()}`, text, done: false }] }
+        ? { ...l, items: [...l.items, { id: `local-${Date.now()}`, text, done: false, category }] }
         : l))
       return
     }
-    await supabase.from('list_items').insert({ list_id: listId, text, done: false })
+    await supabase.from('list_items').insert({ list_id: listId, text, done: false, category })
     await loadAll()
   }, [demoMode, loadAll])
 

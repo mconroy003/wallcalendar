@@ -11,7 +11,8 @@ const HOUR_LABELS = Array.from({ length: 24 }, (_, h) => {
 })
 
 function personColor(people, personId) {
-  return people.find(p => p.id === personId)?.color || '#70757a'
+  if (!personId) return 'var(--today-blue)'
+  return people.find(p => p.id === personId)?.color || 'var(--text-muted)'
 }
 
 function minutesSinceMidnight(date) {
@@ -105,23 +106,27 @@ function DayColumn({ day, events, people, isToday, onSlotTap, onEventTap }) {
           <div key={h} className="day-col-hour-line" style={{ top: h * HOUR_HEIGHT }} />
         ))}
         {isToday && <NowLine />}
-        {laidOut.map(({ event, start, end, col, cols }) => (
-          <div
-            key={event.id}
-            className="day-event-block"
-            style={{
-              top: (start / 60) * HOUR_HEIGHT,
-              height: Math.max(((end - start) / 60) * HOUR_HEIGHT - 2, 20),
-              left: `${(col / cols) * 100}%`,
-              width: `${100 / cols}%`,
-              borderLeftColor: personColor(people, event.person_id),
-            }}
-            onClick={e => onEventTap(event, e)}
-          >
-            <div className="day-event-title">{event.title}</div>
-            <div className="day-event-time">{timeLabel(event.start_time)}</div>
-          </div>
-        ))}
+        {laidOut.map(({ event, start, end, col, cols }) => {
+          const color = personColor(people, event.person_id)
+          return (
+            <div
+              key={event.id}
+              className="day-event-block"
+              style={{
+                top: (start / 60) * HOUR_HEIGHT,
+                height: Math.max(((end - start) / 60) * HOUR_HEIGHT - 2, 20),
+                left: `${(col / cols) * 100}%`,
+                width: `${100 / cols}%`,
+                borderLeftColor: color,
+                background: `color-mix(in srgb, ${color} 18%, var(--panel))`,
+              }}
+              onClick={e => onEventTap(event, e)}
+            >
+              <div className="day-event-title">{event.title}</div>
+              <div className="day-event-time">{timeLabel(event.start_time)}</div>
+            </div>
+          )
+        })}
       </div>
     </div>
   )

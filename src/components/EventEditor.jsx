@@ -141,6 +141,14 @@ export default function EventEditor({ event, day, people, readOnly, onCancel, on
             <>
               <label className="field-label">Who</label>
               <div className="who-row">
+                <button
+                  type="button"
+                  className={`who-chip ${personId === null ? 'selected' : ''}`}
+                  onClick={() => !readOnly && setPersonId(null)}
+                >
+                  <span className="who-dot" style={{ background: 'var(--today-blue)' }} />
+                  Family
+                </button>
                 {people.map(p => (
                   <button
                     key={p.id} type="button"
