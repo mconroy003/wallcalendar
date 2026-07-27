@@ -543,6 +543,13 @@
   min-height: 0;
   overflow-y: auto;
   display: flex;
+  /* Without this, flex's default stretch shrinks each .day-col's own box
+     down to the scroller's visible height instead of its actual content
+     height (24 hours + the all-day row) -- position: sticky on
+     .day-col-allday is constrained to stick within its parent .day-col's
+     box, so a squashed box makes it stick within a sliver that scrolls
+     out of view almost immediately instead of across the whole day. */
+  align-items: flex-start;
   cursor: grab;
 }
 
@@ -569,6 +576,10 @@
 }
 
 .day-col-allday {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: var(--panel);
   flex-shrink: 0;
   padding: 3px 4px;
   border-left: 1px solid var(--border);
