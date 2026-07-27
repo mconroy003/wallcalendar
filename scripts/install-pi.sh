@@ -120,7 +120,7 @@ EOF
 echo "==> Scheduling the sync job"
 sudo tee /etc/systemd/system/wall-calendar-sync.service > /dev/null <<EOF
 [Unit]
-Description=Wall calendar sync (Google two-way + ICS + email)
+Description=Wall calendar sync (iCloud two-way + ICS + email)
 After=network-online.target
 Wants=network-online.target
 

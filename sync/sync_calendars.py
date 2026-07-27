@@ -20,10 +20,9 @@ Environment variables required (put these in a .env file, do not commit it):
 Install:
   pip install -r requirements.txt
 
-Google two-way sync is handled separately in google_sync.py, and Apple/iCloud
-two-way sync in icloud_sync.py -- both run first, so locally-made edits go up
-before anything comes back down. Authorize Google once with
-`python google_auth.py`; set up iCloud with `python icloud_setup.py`.
+Apple/iCloud two-way sync is handled separately in icloud_sync.py and runs
+first, so locally-made edits go up before anything comes back down. Set it
+up with `python icloud_setup.py`.
 """
 
 import os
@@ -36,7 +35,6 @@ from supabase import create_client
 import icalendar
 import recurring_ical_events
 
-from google_sync import sync_google_sources
 from icloud_sync import sync_icloud_sources
 
 load_dotenv()
@@ -213,13 +211,8 @@ def sync_email_inbox():
 
 
 if __name__ == "__main__":
-    # Two-way sources first: pushing local edits before pulling anything
+    # Two-way source first: pushing local edits before pulling anything
     # means a fresh edit never loses to a stale remote copy.
-    try:
-        sync_google_sources(supabase, HOUSEHOLD_ID)
-    except Exception as exc:
-        print(f"[error] google sync: {exc}")
-
     try:
         sync_icloud_sources(supabase, HOUSEHOLD_ID)
     except Exception as exc:

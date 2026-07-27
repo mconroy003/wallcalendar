@@ -63,64 +63,20 @@ There's deliberately no sign-out button in the wall UI -- a kid tapping it
 would take the display down until someone typed a password on a wall panel.
 To sign a device out, clear the browser's site data.
 
-### 4. Wire up two-way Google sync
+### 4. Wire up two-way Apple/iCloud sync
 
 This is what lets you add, edit, and delete everything from this app instead
-of bouncing between it and your phone's calendar app.
+of bouncing between it and Apple Calendar -- and lets anyone in the household
+who'd rather stay in Apple Calendar just keep doing that, since edits flow
+both directions. It's over CalDAV, which is simpler to set up than Google's
+OAuth: just an app-specific password, no OAuth app or browser flow.
 
 ```bash
 cd sync
 cp .env.example .env          # fill in SERVICE ROLE key + household id
 python3 -m venv .venv
 ./.venv/bin/pip install -r requirements.txt
-./.venv/bin/python google_auth.py
 ```
-
-`google_auth.py` walks you through the Google Cloud Console setup in its
-docstring (create a project, enable the Calendar API, add yourself as a test
-user, download a Desktop-app OAuth client as `credentials.json`). It opens a
-browser once, saves `token.json`, then prints your calendar ids.
-
-Take the id of the calendar you want to write into and update the row the seed
-created:
-
-```sql
-update calendar_sources
-   set google_calendar_id = '<calendar-id>'
- where label = 'Family';
-```
-
-Then run a sync:
-
-```bash
-./.venv/bin/python sync_calendars.py
-```
-
-**How the two-way flow works.** The frontend never touches Google directly --
-it only writes to Supabase, marking rows `pending_create` / `pending_update` /
-`pending_delete`. The sync job on the Pi pushes those up, then pulls anything
-new down. Push runs before pull on purpose: an edit you just made on the wall
-would otherwise lose to a stale copy coming back from Google.
-
-Practically that means an event you add here shows up in Google (and therefore
-on every device already subscribed to that calendar) within one sync cycle,
-every 30 seconds by default. Change `OnUnitActiveSec` in
-`/etc/systemd/system/wall-calendar-sync.timer` if you want it slower (kinder
-to the Google API quota, though at 30s you're nowhere near the default daily
-limit for a single household).
-
-**Read-only calendars.** Any source with `writable = false` -- a work Outlook
-feed, a school calendar -- still flows in, but the editor shows those events
-greyed out with a note to edit them in their own calendar. That's deliberate:
-writing into someone else's calendar from a kitchen wall panel is how you
-start arguments.
-
-#### Two-way Apple/iCloud sync instead of (or alongside) Google
-
-If someone in the household would rather stay in Apple Calendar than learn
-Google Calendar, `icloud_sync.py` gives iCloud the same two-way treatment as
-Google above, over CalDAV instead of a REST API. It's simpler to set up --
-an app-specific password instead of an OAuth app:
 
 1. Turn on two-factor authentication for the Apple ID that will own the
    shared calendar, if it isn't already (required for the next step).
@@ -142,15 +98,35 @@ an app-specific password instead of an OAuth app:
    values ('<household-id>', 'Family', 'icloud', '<url-from-above>', true);
    ```
 
-Same conflict policy as Google (push before pull, local wins), and the same
-person-assignment rule: `person_id` is only ever set when an event is first
-pulled in from iCloud, never overwritten on later syncs, so reassigning who
-an event belongs to in the app sticks.
+Then run a sync:
 
-Running Google and iCloud sources side by side works, but two *writable*
-sources both feeding the same events row is asking for double-writes --
-pick one as the household's actual calendar and leave the other read-only
-(or unused).
+```bash
+./.venv/bin/python sync_calendars.py
+```
+
+**How the two-way flow works.** The frontend never touches iCloud directly --
+it only writes to Supabase, marking rows `pending_create` / `pending_update` /
+`pending_delete`. The sync job on the Pi pushes those up, then pulls anything
+new down (including deletions -- CalDAV silently omits a deleted event rather
+than flagging it, so the sync notices by diffing against what it previously
+saw). Push runs before pull on purpose: an edit you just made on the wall
+would otherwise lose to a stale copy coming back from iCloud.
+
+Practically that means an event you add here shows up in Apple Calendar (and
+therefore on every device sharing that calendar) within one sync cycle, every
+30 seconds by default. Change `OnUnitActiveSec` in
+`/etc/systemd/system/wall-calendar-sync.timer` if you want it slower.
+
+`person_id` (who an event belongs to) is only ever set when an event is first
+pulled in from iCloud, never overwritten on later syncs -- CalDAV has no
+concept of "which household member," so reassigning who an event belongs to
+in the app sticks instead of getting stomped back on the next sync.
+
+**Read-only calendars.** Any source with `writable = false` -- a work Outlook
+feed, a school calendar -- still flows in, but the editor shows those events
+greyed out with a note to edit them in their own calendar. That's deliberate:
+writing into someone else's calendar from a kitchen wall panel is how you
+start arguments.
 
 #### Additional read-only calendars via ICS
 
@@ -158,7 +134,7 @@ Get an ICS URL from any other calendar you want to pull in:
 
 - **Google Calendar**: Settings -> your calendar -> "Secret address in iCal format"
 - **Apple / iCloud**: Calendar app -> Share Calendar -> Public Calendar (read-only
-  -- see the two-way option above if you want edits to flow both directions)
+  -- see the two-way setup above if you want edits to flow both directions)
 - **Outlook**: Calendar -> Share -> Publish -> ICS link
 - **Yahoo / Cozi / anything else**: look for "export" or "subscribe" -- they
   all publish standard ICS, which is why one parser covers all of them
@@ -234,11 +210,11 @@ same account. Same data, live synced.
 For access outside the house, put it behind the Cloudflare Tunnel you're
 already running -- same pattern as the Torn tracker.
 
-**This is the only app you need to open.** With two-way Google sync on, adding
-or editing an event here writes back to Google, so it lands on every device
-that already subscribes to that calendar. Your phone's calendar app keeps
-working -- you just don't have to use it. Chores, lists, and settings live only
-here, which is what makes the PWA worth installing.
+**This is the only app you need to open.** With two-way iCloud sync on, adding
+or editing an event here writes back to Apple Calendar, so it lands on every
+device sharing that calendar. Whoever prefers Apple Calendar can keep using
+it -- you just don't have to. Chores, lists, and settings live only here,
+which is what makes the PWA worth installing.
 
 The PWA is the easy path and needs nothing below this point. There's also a
 real native iOS app wrapping the same frontend -- see the next section.
@@ -338,8 +314,8 @@ Then use the share panel (the up-arrow icon in the header).
 
 | Feature | Status |
 |---|---|
-| Google Calendar two-way sync (add/edit/delete from here) | Done |
-| Read-only sync (Apple/Outlook/Yahoo/Cozi/any ICS) | Done |
+| Apple/iCloud Calendar two-way sync (add/edit/delete from here) | Done |
+| Read-only sync (Google/Outlook/Yahoo/Cozi/any ICS) | Done |
 | Full event editing (create, edit, delete) | Done |
 | Email events to your calendar | Done (IMAP polling) |
 | Day / Week / Month / Schedule views | Done |
@@ -365,14 +341,15 @@ Then use the share panel (the up-arrow icon in the header).
   back, 365 forward). Events beyond that window won't appear until a later
   sync run catches up.
 - Changes you make here take up to one sync cycle (default 30s) to reach
-  Google. The wall display and your phone PWA update instantly via Realtime;
-  it's only the Google round-trip that lags.
+  iCloud. The wall display and your phone PWA update instantly via Realtime;
+  it's only the iCloud round-trip that lags.
 - Conflict handling is last-writer-wins, with the local push running first.
-  If you edit the same event on the wall and on your phone's Google Calendar
-  within the same sync cycle, the wall's version wins. Fine for a family
-  calendar, not something to build a shared work calendar on.
+  If you edit the same event on the wall and in Apple Calendar within the
+  same sync cycle, the wall's version wins. Fine for a family calendar, not
+  something to build a shared work calendar on.
 - Recurring events are expanded into individual occurrences, so editing one
-  edits just that occurrence, not the series. Edit the series in Google.
+  edits just that occurrence, not the series. Edit the series in Apple
+  Calendar.
 - The share panel lists members by user id rather than email, since emails
   live in `auth.users` which the frontend can't read directly.
 - The iOS build number does not auto-increment. Forgetting to bump
