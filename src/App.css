@@ -4,6 +4,17 @@
   display: flex;
   flex-direction: column;
   background: var(--board);
+  /* Reserves the notch/Dynamic Island/home-indicator area on iOS -- these
+     resolve to 0px on anything without one (the Pi kiosk's Chromium
+     included), so this is a no-op everywhere except a real iPhone.
+     Requires viewport-fit=cover in index.html's viewport meta tag, which
+     is what lets content extend under those areas in the first place --
+     without it these env() values never go above 0 regardless. Landscape
+     is a supported orientation on the native iOS app, and the Dynamic
+     Island/notch sits on a *side* in landscape, hence all four insets
+     rather than just top. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
 .view-content {
@@ -812,7 +823,11 @@
   width: 340px;
   max-width: 90vw;
   height: 100%;
-  padding: 20px;
+  /* Same fixed-positioning blind spot as .board -- this is a full-height
+     drawer inside .side-panel-backdrop (position: fixed), so its own
+     header would otherwise sit flush under the notch/Dynamic Island. */
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
   overflow-y: auto;
 }
 
@@ -893,6 +908,11 @@
   justify-content: center;
   gap: 8px;
   z-index: 100;
+  /* Fixed positioning escapes .board's padding entirely (its containing
+     block is the viewport, not .board), so it needs its own safe-area
+     reservation -- same reasoning as .board itself. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
 .sleep-clock {
@@ -989,7 +1009,12 @@ select.field {
   align-items: center;
   justify-content: center;
   background: var(--panel-alt);
-  padding: 20px;
+  /* This is an early-return screen rendered instead of .board (before
+     sign-in / while auth is loading), so it needs its own safe-area
+     handling too -- max() keeps the original 20px breathing room on
+     everything else and only grows it where a real inset is bigger. */
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
 }
 
 .signin-card {
