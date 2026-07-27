@@ -76,7 +76,7 @@ function layoutColumns(items) {
   return placed
 }
 
-function DayColumn({ day, events, people, isToday, onSlotTap, onEventTap }) {
+function DayColumn({ day, events, people, isToday, onSlotTap, onEventTap, maxAllDayRows }) {
   const allDayEvents = events.filter(e => e.all_day)
   const timedEvents = events
     .filter(e => !e.all_day)
@@ -102,7 +102,7 @@ function DayColumn({ day, events, people, isToday, onSlotTap, onEventTap }) {
 
   return (
     <div className="day-col">
-      {allDayEvents.length > 0 && (
+      {maxAllDayRows > 0 && (
         <div className="day-col-allday">
           {allDayEvents.map(ev => (
             <div
@@ -112,6 +112,16 @@ function DayColumn({ day, events, people, isToday, onSlotTap, onEventTap }) {
               onClick={e => onEventTap(ev, e)}
             >
               {ev.title}
+            </div>
+          ))}
+          {/* Invisible placeholders so every day column reserves the same
+              number of chip-rows -- otherwise a day with fewer (or zero)
+              all-day events than its neighbors gets a shorter all-day box,
+              and the hour grid below starts at a different height per
+              column instead of lining up across the week. */}
+          {Array.from({ length: maxAllDayRows - allDayEvents.length }).map((_, i) => (
+            <div key={`pad-${i}`} className="day-event-chip" style={{ visibility: 'hidden' }} aria-hidden="true">
+              &nbsp;
             </div>
           ))}
         </div>
@@ -161,6 +171,16 @@ export default function WeekView({ days, events, people, onDayTap, onEventTap })
   const scrollRef = useDragScroll('y')
   const today = new Date()
 
+  // Computed once per render and reused for both the header-row alignment
+  // (maxAllDayRows) and each day's own event list, rather than filtering
+  // the same events twice per day.
+  const eventsByDay = days.map(day => events.filter(e => (
+    e.all_day
+      ? eventOverlapsDay(e, day)
+      : new Date(e.start_time).toDateString() === day.toDateString()
+  )))
+  const maxAllDayRows = Math.max(0, ...eventsByDay.map(dayEvents => dayEvents.filter(e => e.all_day).length))
+
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return
@@ -190,27 +210,36 @@ export default function WeekView({ days, events, people, onDayTap, onEventTap })
       </div>
       <div className="hour-grid-scroll drag-scroll" ref={scrollRef}>
         <div className="hour-gutter">
-          {HOUR_LABELS.map((label, h) => (
-            <div key={h} className="hour-gutter-label" style={{ top: h * HOUR_HEIGHT }}>
-              {label}
+          {maxAllDayRows > 0 && (
+            // Matches the day columns' all-day box exactly (same class,
+            // same chip count) so the hour labels below start at the same
+            // height as the actual hour-grid lines next to them, instead
+            // of lining up with the top of the all-day row instead.
+            <div className="day-col-allday" style={{ visibility: 'hidden' }} aria-hidden="true">
+              {Array.from({ length: maxAllDayRows }).map((_, i) => (
+                <div key={i} className="day-event-chip">&nbsp;</div>
+              ))}
             </div>
-          ))}
+          )}
+          <div style={{ position: 'relative' }}>
+            {HOUR_LABELS.map((label, h) => (
+              <div key={h} className="hour-gutter-label" style={{ top: h * HOUR_HEIGHT }}>
+                {label}
+              </div>
+            ))}
+          </div>
         </div>
-        {days.map(day => {
-          const dayEvents = events.filter(e => (
-            e.all_day
-              ? eventOverlapsDay(e, day)
-              : new Date(e.start_time).toDateString() === day.toDateString()
-          ))
+        {days.map((day, i) => {
           return (
             <DayColumn
               key={day.toISOString()}
               day={day}
-              events={dayEvents}
+              events={eventsByDay[i]}
               people={people}
               isToday={day.toDateString() === today.toDateString()}
               onSlotTap={onDayTap}
               onEventTap={onEventTap}
+              maxAllDayRows={maxAllDayRows}
             />
           )
         })}
