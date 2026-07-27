@@ -233,12 +233,19 @@ def pull_remote(supabase, household_id, source):
 
     results = calendar.date_search(start=window_start, end=window_end, expand=True)
     pulled = 0
+    # CalDAV's date_search just silently omits an event once it's deleted --
+    # unlike Google's API, which hands back an explicit "cancelled" tombstone
+    # in its sync feed -- so detecting a deletion means noticing its UID has
+    # dropped out of this result set entirely, not reacting to any single
+    # item in it.
+    seen_uids = set()
 
     for caldav_event in results:
         for vevent in caldav_event.icalendar_instance.walk("VEVENT"):
             row = _from_ical(vevent, source, household_id)
             if not row:
                 continue
+            seen_uids.add(row["external_uid"])
 
             # Don't clobber a local edit that hasn't been pushed yet -- same
             # rule as google_sync.py's pull_remote.
@@ -266,6 +273,24 @@ def pull_remote(supabase, household_id, source):
             else:
                 supabase.table("events").insert({**row, "person_id": source.get("person_id")}).execute()
             pulled += 1
+
+    # Anything already synced from this source that didn't show up above was
+    # deleted on Apple's side -- remove our copy. sync_state == 'synced' is
+    # the same "no unpushed local change" guard used above, just applied in
+    # the other direction: a pending_* row is deliberately left alone (local
+    # wins until it's pushed), so this can't clobber an in-flight local edit
+    # or delete.
+    synced_rows = (
+        supabase.table("events")
+        .select("id, external_uid")
+        .eq("source_id", source["id"])
+        .eq("sync_state", "synced")
+        .execute()
+        .data
+    )
+    for row in synced_rows:
+        if row["external_uid"] and row["external_uid"] not in seen_uids:
+            supabase.table("events").delete().eq("id", row["id"]).execute()
 
     supabase.table("calendar_sources").update({
         "last_synced_at": datetime.now(timezone.utc).isoformat(), "sync_error": None,
