@@ -15,7 +15,13 @@ function nearestScrollParent(el) {
   let node = el?.parentElement
   while (node) {
     const style = getComputedStyle(node)
-    if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) {
+    // Deliberately not requiring scrollHeight > clientHeight here. A short
+    // list can fit the full 600px screen with room to spare -- there's
+    // nothing to scroll *yet* -- but the keyboard is about to cover ~40% of
+    // that same screen, so the container needs to become scrollable the
+    // moment we reserve space for it below, not only get recognized if it
+    // already, coincidentally, overflowed beforehand.
+    if (/(auto|scroll)/.test(style.overflowY)) {
       return node
     }
     node = node.parentElement
@@ -31,9 +37,33 @@ export function useKeyboardAvoidance() {
   useEffect(() => {
     let activeField = null
     let activeScroller = null
+    // Captured once, before any keyboard has ever shown, as the "nothing is
+    // covering the screen" reference. A real mobile keyboard shrinks
+    // visualViewport.height below this; the Pi kiosk's compositor-overlay
+    // keyboard never does, since it isn't part of the DOM at all.
+    const baselineHeight = window.visualViewport?.height ?? window.innerHeight
 
     function reveal() {
-      activeField?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      if (!activeField) return
+      const currentHeight = window.visualViewport?.height ?? window.innerHeight
+      const realResizeHappened = currentHeight < baselineHeight - 40
+      if (realResizeHappened) {
+        // The browser already shrank the viewport to exclude the keyboard,
+        // so centering the field within that (now-correct) viewport works
+        // as-is -- this is the phone PWA path.
+        activeField.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        return
+      }
+      // No real resize (Pi kiosk) -- scrollIntoView would center the field
+      // within the *entire* container, oblivious to the guessed keyboard
+      // region reserved below, and land it right at the keyboard's top
+      // edge instead of comfortably above it. Center it within the
+      // remaining visible area ourselves instead.
+      if (!activeScroller) return
+      const visibleHeight = baselineHeight * (1 - FALLBACK_KEYBOARD_RATIO)
+      const fieldRect = activeField.getBoundingClientRect()
+      const fieldCenter = fieldRect.top + fieldRect.height / 2
+      activeScroller.scrollBy({ top: fieldCenter - visibleHeight / 2, behavior: 'smooth' })
     }
 
     function onFocusIn(e) {
@@ -42,8 +72,7 @@ export function useKeyboardAvoidance() {
       activeField = field
       activeScroller = nearestScrollParent(field)
       if (activeScroller) {
-        const viewportHeight = window.visualViewport?.height ?? window.innerHeight
-        activeScroller.style.paddingBottom = `${Math.round(viewportHeight * FALLBACK_KEYBOARD_RATIO)}px`
+        activeScroller.style.paddingBottom = `${Math.round(baselineHeight * FALLBACK_KEYBOARD_RATIO)}px`
       }
       // Give the on-screen keyboard a moment to animate in before scrolling
       // -- doing it immediately scrolls against the pre-keyboard layout and
