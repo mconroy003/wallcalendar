@@ -110,9 +110,20 @@ def _to_ical(event):
         vevent.add("dtstart", start.date())
         vevent.add("dtend", end_date)
     else:
-        start = datetime.fromisoformat(event["start_time"].replace("Z", "+00:00"))
+        # Bare UTC ("Z") timestamps round-trip fine on the calendar owner's
+        # own device, but Apple's shared-calendar delegate view (what a
+        # participant the calendar was shared *with* actually sees) doesn't
+        # reliably resolve them to local time -- confirmed live: the same
+        # event showed correct times on the owner's Apple Calendar but as
+        # all-day on the invited household member's. Expressing the time in
+        # the household's own zone with an explicit VTIMEZONE block is what
+        # Apple's own Calendar app itself writes, and renders correctly for
+        # both the owner and anyone the calendar is shared with.
+        tz = _local_tz()
+        cal.add_component(icalendar.Timezone.from_tzid(str(tz)))
+        start = datetime.fromisoformat(event["start_time"].replace("Z", "+00:00")).astimezone(tz)
         end_raw = event.get("end_time") or event["start_time"]
-        end = datetime.fromisoformat(end_raw.replace("Z", "+00:00"))
+        end = datetime.fromisoformat(end_raw.replace("Z", "+00:00")).astimezone(tz)
         vevent.add("dtstart", start)
         vevent.add("dtend", end)
 
