@@ -45,22 +45,38 @@ export function useKeyboardAvoidance() {
 
     function reveal() {
       if (!activeField) return
-      const currentHeight = window.visualViewport?.height ?? window.innerHeight
-      const realResizeHappened = currentHeight < baselineHeight - 40
-      if (realResizeHappened) {
-        // The browser already shrank the viewport to exclude the keyboard,
-        // so centering the field within that (now-correct) viewport works
-        // as-is -- this is the phone PWA path.
+      if (!activeScroller) {
+        // No scrollable ancestor found at all -- fall back to the plain
+        // browser behavior rather than doing nothing. Every real view in
+        // this app has one (drag-scroll containers, modals), so this is
+        // just a defensive last resort, not the normal path for either
+        // platform.
         activeField.scrollIntoView({ block: 'center', behavior: 'smooth' })
         return
       }
-      // No real resize (Pi kiosk) -- scrollIntoView would center the field
-      // within the *entire* container, oblivious to the guessed keyboard
-      // region reserved below, and land it right at the keyboard's top
-      // edge instead of comfortably above it. Center it within the
-      // remaining visible area ourselves instead.
-      if (!activeScroller) return
-      const visibleHeight = baselineHeight * (1 - FALLBACK_KEYBOARD_RATIO)
+      const currentHeight = window.visualViewport?.height ?? window.innerHeight
+      const realResizeHappened = currentHeight < baselineHeight - 40
+      // Element.scrollIntoView() centers a field within the page's full
+      // *layout* viewport -- iOS in particular never shrinks the layout
+      // viewport for an on-screen keyboard, only the much shorter *visual*
+      // one, so scrollIntoView had no idea how much of the bottom of the
+      // screen was actually covered and centered the field in the middle
+      // of the whole page instead, well above the space actually left
+      // above the keyboard. Compute the target ourselves against whichever
+      // height is really visible: the exact post-resize visualViewport
+      // height on a real phone keyboard, or the best-effort guess for the
+      // Pi kiosk's compositor-overlay keyboard, which never triggers a
+      // resize at all.
+      const visibleHeight = realResizeHappened
+        ? currentHeight
+        : baselineHeight * (1 - FALLBACK_KEYBOARD_RATIO)
+      // A real keyboard tells us its exact height once it's finished
+      // animating in -- replace the upfront guess reserved at focus time
+      // with that real number, rather than leaving a phone permanently
+      // reserving a one-size-fits-all 42% guess it never actually needed.
+      if (realResizeHappened) {
+        activeScroller.style.paddingBottom = `${Math.round(baselineHeight - currentHeight)}px`
+      }
       const fieldRect = activeField.getBoundingClientRect()
       const fieldCenter = fieldRect.top + fieldRect.height / 2
       activeScroller.scrollBy({ top: fieldCenter - visibleHeight / 2, behavior: 'smooth' })
