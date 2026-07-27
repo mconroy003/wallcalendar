@@ -37,14 +37,20 @@ create table calendar_sources (
   household_id uuid references households(id) on delete cascade not null,
   person_id uuid references people(id) on delete set null,
   label text not null,
-  -- 'google' is two-way (Calendar API). 'ics' is one-way read. 'email' is the
-  -- inbound mailbox. 'manual' means events live only here.
-  kind text not null check (kind in ('ics', 'email', 'manual', 'google')),
+  -- 'google' and 'icloud' are two-way (Calendar API / CalDAV). 'ics' is
+  -- one-way read. 'email' is the inbound mailbox. 'manual' means events
+  -- live only here.
+  kind text not null check (kind in ('ics', 'email', 'manual', 'google', 'icloud')),
   ics_url text,
   google_calendar_id text,
   -- Returned by Google on each pull; passing it next time makes the pull
   -- incremental instead of re-listing the whole window.
   google_sync_token text,
+  -- The specific CalDAV collection URL for an 'icloud' source. No
+  -- username/password columns here -- those are secrets and live in
+  -- sync/.env (ICLOUD_USERNAME / ICLOUD_APP_PASSWORD), matching how the
+  -- IMAP and Google credentials are already kept out of the database.
+  caldav_url text,
   -- Only push events into sources explicitly marked writable, so a shared
   -- school or in-law calendar can be read without us ever writing to it.
   writable boolean not null default false,

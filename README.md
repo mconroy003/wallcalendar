@@ -110,17 +110,55 @@ to the Google API quota, though at 30s you're nowhere near the default daily
 limit for a single household).
 
 **Read-only calendars.** Any source with `writable = false` -- a work Outlook
-feed, a school calendar, your spouse's shared iCloud -- still flows in, but the
-editor shows those events greyed out with a note to edit them in their own
-calendar. That's deliberate: writing into someone else's calendar from a
-kitchen wall panel is how you start arguments.
+feed, a school calendar -- still flows in, but the editor shows those events
+greyed out with a note to edit them in their own calendar. That's deliberate:
+writing into someone else's calendar from a kitchen wall panel is how you
+start arguments.
+
+#### Two-way Apple/iCloud sync instead of (or alongside) Google
+
+If someone in the household would rather stay in Apple Calendar than learn
+Google Calendar, `icloud_sync.py` gives iCloud the same two-way treatment as
+Google above, over CalDAV instead of a REST API. It's simpler to set up --
+an app-specific password instead of an OAuth app:
+
+1. Turn on two-factor authentication for the Apple ID that will own the
+   shared calendar, if it isn't already (required for the next step).
+2. https://appleid.apple.com -> Sign-In and Security -> App-Specific
+   Passwords -> generate one (e.g. "Wall Calendar Sync").
+3. In the Calendar app, create or pick a calendar to be the shared one, then
+   share it with the other household member's Apple ID with **edit**
+   permission -- that's what makes it two-way for both people instead of
+   read-only for one.
+4. Add to `sync/.env`:
+   ```
+   ICLOUD_USERNAME=your-apple-id@icloud.com
+   ICLOUD_APP_PASSWORD=your-app-specific-password
+   ```
+5. `./.venv/bin/python icloud_setup.py` lists every calendar visible to that
+   account with its CalDAV URL. Find the shared one and add it as a source:
+   ```sql
+   insert into calendar_sources (household_id, label, kind, caldav_url, writable)
+   values ('<household-id>', 'Family', 'icloud', '<url-from-above>', true);
+   ```
+
+Same conflict policy as Google (push before pull, local wins), and the same
+person-assignment rule: `person_id` is only ever set when an event is first
+pulled in from iCloud, never overwritten on later syncs, so reassigning who
+an event belongs to in the app sticks.
+
+Running Google and iCloud sources side by side works, but two *writable*
+sources both feeding the same events row is asking for double-writes --
+pick one as the household's actual calendar and leave the other read-only
+(or unused).
 
 #### Additional read-only calendars via ICS
 
 Get an ICS URL from any other calendar you want to pull in:
 
 - **Google Calendar**: Settings -> your calendar -> "Secret address in iCal format"
-- **Apple / iCloud**: Calendar app -> Share Calendar -> Public Calendar
+- **Apple / iCloud**: Calendar app -> Share Calendar -> Public Calendar (read-only
+  -- see the two-way option above if you want edits to flow both directions)
 - **Outlook**: Calendar -> Share -> Publish -> ICS link
 - **Yahoo / Cozi / anything else**: look for "export" or "subscribe" -- they
   all publish standard ICS, which is why one parser covers all of them
