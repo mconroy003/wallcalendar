@@ -112,7 +112,6 @@ def _from_google(item, source, household_id):
     return {
         "household_id": household_id,
         "source_id": source["id"],
-        "person_id": source.get("person_id"),
         "google_event_id": item["id"],
         "external_uid": item.get("iCalUID") or item["id"],
         "title": item.get("summary") or "(untitled event)",
@@ -275,10 +274,18 @@ def pull_remote(supabase, household_id, source):
             # arbiter unless the predicate is repeated in the upsert itself,
             # which postgrest-py has no way to express. We already looked
             # the row up above, so just branch on it directly.
+            #
+            # person_id is deliberately absent from `row` and only ever set
+            # here on first insert, defaulting to the source's assigned
+            # person. Google has no concept of "which household member" --
+            # that's purely our own metadata -- so an update must never
+            # touch it, or every pull would stomp a person reassignment
+            # (or a manual fix-up of one) made in the app back to whatever
+            # this source's default is.
             if existing:
                 supabase.table("events").update(row).eq("id", existing["id"]).execute()
             else:
-                supabase.table("events").insert(row).execute()
+                supabase.table("events").insert({**row, "person_id": source.get("person_id")}).execute()
             pulled += 1
 
         page_token = resp.get("nextPageToken")

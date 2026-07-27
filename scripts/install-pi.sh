@@ -74,7 +74,8 @@ echo "==> Installing the static server service"
 sudo tee /etc/systemd/system/wall-calendar-web.service > /dev/null <<EOF
 [Unit]
 Description=Wall calendar static server
-After=network.target
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=simple
@@ -94,8 +95,8 @@ RUN_UID="$(id -u "$RUN_USER")"
 sudo tee /etc/systemd/system/wall-calendar-kiosk.service > /dev/null <<EOF
 [Unit]
 Description=Wall calendar Chromium kiosk
-After=wall-calendar-web.service graphical.target
-Wants=wall-calendar-web.service
+After=wall-calendar-web.service graphical.target network-online.target
+Wants=wall-calendar-web.service network-online.target
 
 [Service]
 Type=simple

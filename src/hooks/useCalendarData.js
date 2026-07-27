@@ -145,8 +145,8 @@ export function useCalendarData() {
       peopleRes, eventsRes, tasksRes, completionsRes, listsRes, itemsRes,
       sourcesRes, recipesRes, ingredientsRes, mealPlanRes, projectsRes,
     ]
-    if (allResults.some(r => r.error) && attempt < 3) {
-      setTimeout(() => loadAll(attempt + 1), 1000 * attempt)
+    if (allResults.some(r => r.error) && attempt < 5) {
+      setTimeout(() => loadAll(attempt + 1), Math.min(2000 * attempt, 10000))
       return
     }
 
@@ -184,7 +184,23 @@ export function useCalendarData() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'house_projects', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
       .subscribe()
 
-    return () => { supabase.removeChannel(channel) }
+    // Belt-and-suspenders on top of Realtime, for the case this kiosk cares
+    // about most: a cold boot after a power outage, where the browser can
+    // start loading before the network (or NTP, which HTTPS cert validation
+    // depends on) is actually ready. The initial loadAll()'s own quick
+    // retries can still lose that race, and there's no reload happening
+    // afterwards to give it another shot -- so give it two more nets: fire
+    // the moment the browser reports connectivity again, and otherwise just
+    // re-poll periodically regardless of whether Realtime looks healthy.
+    const onOnline = () => loadAll()
+    window.addEventListener('online', onOnline)
+    const poll = setInterval(loadAll, 5 * 60 * 1000)
+
+    return () => {
+      supabase.removeChannel(channel)
+      window.removeEventListener('online', onOnline)
+      clearInterval(poll)
+    }
   }, [demoMode, loadAll])
 
   // The one source we're allowed to write into. Events created here get

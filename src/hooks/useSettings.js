@@ -45,8 +45,8 @@ export function useSettings() {
     // chores_enabled defaults true, so a household that turned Chores off
     // would see it flash back on until something forced a fresh load.
     // Retry the fetch itself before accepting that.
-    if (error && attempt < 3) {
-      setTimeout(() => load(attempt + 1), 1000 * attempt)
+    if (error && attempt < 5) {
+      setTimeout(() => load(attempt + 1), Math.min(2000 * attempt, 10000))
       return
     }
     setSettings({ ...DEFAULTS, ...(data || {}) })
@@ -62,7 +62,17 @@ export function useSettings() {
         { event: '*', schema: 'public', table: 'settings', filter: `household_id=eq.${HOUSEHOLD_ID}` },
         load)
       .subscribe()
-    return () => { supabase.removeChannel(channel) }
+
+    // Same cold-boot safety net as useCalendarData: recover fast when the
+    // browser regains connectivity, since the initial load can lose the
+    // race against network/NTP readiness right after a power-loss reboot.
+    const onOnline = () => load()
+    window.addEventListener('online', onOnline)
+
+    return () => {
+      supabase.removeChannel(channel)
+      window.removeEventListener('online', onOnline)
+    }
   }, [demoMode, load])
 
   const save = useCallback(async (patch) => {
