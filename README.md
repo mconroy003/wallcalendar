@@ -202,10 +202,88 @@ that already subscribes to that calendar. Your phone's calendar app keeps
 working -- you just don't have to use it. Chores, lists, and settings live only
 here, which is what makes the PWA worth installing.
 
-A PWA isn't a store app: no push notifications on iOS unless it's installed to
-the home screen, and no App Store presence. If you later want real reminders,
-that's the point where an Expo build earns its keep -- and it would reuse this
-same Supabase backend, so none of this work gets thrown away.
+The PWA is the easy path and needs nothing below this point. There's also a
+real native iOS app wrapping the same frontend -- see the next section.
+
+### 9. Native iOS app (App Store Connect / TestFlight)
+
+The `ios/` directory is a Capacitor-wrapped build of this same frontend --
+same Supabase backend, no separate codebase to maintain. It's built and signed
+in the cloud via Ionic Appflow (no Mac owned locally), and distributed through
+TestFlight rather than the public App Store.
+
+```bash
+npm run cap:sync   # rebuild the web app + copy it into ios/App/App/public
+npm run cap:open   # open the Xcode project (only works if you're on a Mac)
+```
+
+There are two version numbers, and they follow different rules:
+
+| Setting | Xcode key | What it is | When to bump |
+|---|---|---|---|
+| Build number | `CURRENT_PROJECT_VERSION` | Internal, not user-visible | **Every single upload, no exceptions** |
+| Version | `MARKETING_VERSION` | What shows in TestFlight/the App Store (`1.0`, `1.1`, `2.0`...) | Only for an actual release milestone -- can stay the same across several builds |
+
+**Before every TestFlight upload, bump `CURRENT_PROJECT_VERSION`.** Apple
+rejects any upload whose build number isn't strictly higher than the last one
+already on file for this app -- true even when `MARKETING_VERSION` doesn't
+change. Skip this and Appflow's upload step fails with:
+
+```
+The provided entity includes an attribute with a value that has already been
+used (-19232) The bundle version must be higher than the previously uploaded
+version
+```
+
+**Keep the build number climbing even across a version bump -- never reset
+it back down.** Apple's own docs suggest build numbers reset per-version are
+fine (`1.0` build 12, then `1.1` build 1), but enforcement of that has been
+inconsistent in practice, and the failure mode is the same upload error above.
+Simplest rule that never breaks: `CURRENT_PROJECT_VERSION` only ever goes up,
+period, regardless of what `MARKETING_VERSION` is doing.
+
+So the actual workflow:
+- Small fix, same release -> bump `CURRENT_PROJECT_VERSION` only
+- Meaningful update worth calling out in TestFlight's "what to test" -> bump
+  both `MARKETING_VERSION` (e.g. `1.0` -> `1.1`) and `CURRENT_PROJECT_VERSION`
+
+Bump build number in `ios/App/App.xcodeproj/project.pbxproj` (both the Debug
+and Release `CURRENT_PROJECT_VERSION` entries):
+
+```bash
+sed -i 's/CURRENT_PROJECT_VERSION = N;/CURRENT_PROJECT_VERSION = N+1;/g' \
+  ios/App/App.xcodeproj/project.pbxproj
+```
+
+Bump marketing version the same way, both `MARKETING_VERSION` entries:
+
+```bash
+sed -i 's/MARKETING_VERSION = 1.0;/MARKETING_VERSION = 1.1;/g' \
+  ios/App/App.xcodeproj/project.pbxproj
+```
+
+Either way: `npm run cap:sync`, commit, and push -- Appflow builds from the
+pushed `main` branch, not from anything local, so nothing you do here matters
+to Appflow until it's actually pushed.
+
+Other one-time setup already done and living in the repo:
+- `capacitor.config.json` -- app id `com.wallcalendar.app`, display name
+  "Family Wall Calendar" (kept in sync with `ios/App/App/Info.plist`'s
+  `CFBundleDisplayName`, the PWA manifest, and `index.html`'s `<title>`)
+- `ios/App/App/Info.plist` -- `ITSAppUsesNonExemptEncryption` set to `false`
+  (the app only uses standard HTTPS/TLS to talk to Supabase, which is exempt
+  from export compliance review, so this answers that question on every
+  upload instead of prompting each time)
+- Signing certificate + provisioning profile live in Appflow's dashboard, not
+  in this repo -- the private key that generated the certificate never leaves
+  the Pi (`~/ios-signing/`, outside the repo, gitignored by nothing because
+  it's not inside the project directory at all)
+
+**Ionic Appflow is being sunset** (Ionic's own announcement: all Appflow
+services end December 31, 2027, no longer sold to new customers). Fine for
+now -- this is an occasional personal build, not a CI pipeline under load --
+but if Appflow support degrades before then, Capawesome Cloud and Capgo both
+market themselves as drop-in replacements built for exactly this migration.
 
 ### 8. Share access (optional)
 
@@ -236,6 +314,7 @@ Then use the share panel (the up-arrow icon in the header).
 | Device linking | Done (any Pi on the same household id, live via Realtime) |
 | Share access | Done (needs the Edge Function deployed) |
 | Mobile app | Done (PWA) |
+| Native iOS app | Done (Capacitor, TestFlight via Ionic Appflow) |
 | Automatic updates | Done (nightly cron, skips if you have local changes) |
 | Sign-in / session persistence | Done (once per device, survives reboots) |
 
@@ -258,3 +337,6 @@ Then use the share panel (the up-arrow icon in the header).
   edits just that occurrence, not the series. Edit the series in Google.
 - The share panel lists members by user id rather than email, since emails
   live in `auth.users` which the frontend can't read directly.
+- The iOS build number does not auto-increment. Forgetting to bump
+  `CURRENT_PROJECT_VERSION` before pushing is the single most common reason a
+  TestFlight upload fails -- see "Native iOS app" above.
