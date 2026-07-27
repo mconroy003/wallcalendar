@@ -20,6 +20,14 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<!-- Export compliance: the app only talks to Supabase over standard
+	     HTTPS/TLS, no proprietary/custom encryption, which is exempt under
+	     Category 5 Part 2 of the US Export Administration Regulations.
+	     Declaring this here answers Apple's compliance question on every
+	     build automatically instead of asking each time in App Store
+	     Connect. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>
