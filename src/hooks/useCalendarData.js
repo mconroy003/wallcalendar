@@ -91,7 +91,7 @@ export function useCalendarData() {
   const [loading, setLoading] = useState(true)
   const demoMode = !SUPABASE_CONFIGURED
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (attempt = 1) => {
     if (demoMode) {
       const d = demoData()
       setPeople(d.people)
@@ -132,6 +132,23 @@ export function useCalendarData() {
         .lte('for_date', dateKey(windowEnd)),
       supabase.from('house_projects').select('*').eq('household_id', HOUSEHOLD_ID),
     ])
+
+    // supabase-js resolves { data: null, error } on a failed query instead
+    // of throwing, so Promise.all above still "succeeds" even when one
+    // request in the batch hit a transient blip (flaky cellular at cold
+    // start, a momentary auth-token refresh race, ...) while its siblings
+    // didn't. Left unhandled, that reads as "this list/setting is just
+    // empty" -- indistinguishable from genuinely having no data -- until
+    // something else (a manual relaunch) triggers a fresh, successful
+    // load. Retry the whole batch a couple of times first instead.
+    const allResults = [
+      peopleRes, eventsRes, tasksRes, completionsRes, listsRes, itemsRes,
+      sourcesRes, recipesRes, ingredientsRes, mealPlanRes, projectsRes,
+    ]
+    if (allResults.some(r => r.error) && attempt < 3) {
+      setTimeout(() => loadAll(attempt + 1), 1000 * attempt)
+      return
+    }
 
     setPeople(peopleRes.data || [])
     setEvents(eventsRes.data || [])

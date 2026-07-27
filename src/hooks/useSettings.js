@@ -28,18 +28,27 @@ export function useSettings() {
   const [loaded, setLoaded] = useState(false)
   const demoMode = !SUPABASE_CONFIGURED
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (attempt = 1) => {
     if (demoMode) {
       const raw = localStorage.getItem(LOCAL_KEY)
       setSettings(raw ? { ...DEFAULTS, ...JSON.parse(raw) } : DEFAULTS)
       setLoaded(true)
       return
     }
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('settings')
       .select('*')
       .eq('household_id', HOUSEHOLD_ID)
       .maybeSingle()
+    // A transient failure here (flaky cellular at cold start, etc.) reads
+    // as "no settings row yet" and silently falls back to DEFAULTS --
+    // chores_enabled defaults true, so a household that turned Chores off
+    // would see it flash back on until something forced a fresh load.
+    // Retry the fetch itself before accepting that.
+    if (error && attempt < 3) {
+      setTimeout(() => load(attempt + 1), 1000 * attempt)
+      return
+    }
     setSettings({ ...DEFAULTS, ...(data || {}) })
     setLoaded(true)
   }, [demoMode])
