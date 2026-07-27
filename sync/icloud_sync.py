@@ -22,9 +22,15 @@ already be turned on for the Apple ID). No token refresh, no browser flow,
 no client secret file -- just two environment variables.
 
 CalDAV's own identity for an event is its iCalendar UID, which
-`external_uid` (shared with the ICS/email sync paths) already holds -- the
-`caldav` library can fetch/update/delete an event directly by UID, so unlike
-Google there's no separate opaque event-id column to persist.
+`external_uid` (shared with the ICS/email sync paths) already holds, so
+unlike Google there's no separate opaque event-id column to persist. The
+`caldav` library's own by-UID lookup (`get_event_by_uid`) reliably got a
+412 Precondition Failed back from iCloud specifically (confirmed against
+a real account -- the exact same REPORT query shape that works for a
+plain date-range search does not work with its extra uid-search
+parameters), so lookups here instead reuse the exact same date-range
+search that pull already does successfully, just filtered client-side by
+UID.
 """
 
 import os
@@ -32,7 +38,6 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import caldav
-from caldav.lib.error import NotFoundError
 import icalendar
 
 ICLOUD_URL = "https://caldav.icloud.com"
@@ -64,6 +69,19 @@ def _client():
 
 def _calendar(source):
     return caldav.Calendar(client=_client(), url=source["caldav_url"])
+
+
+def _find_by_uid(calendar, uid):
+    """Look up a calendar object by its iCalendar UID. See the module
+    docstring -- this deliberately doesn't use the library's own
+    get_event_by_uid, which 412s against iCloud."""
+    window_start = datetime.now(timezone.utc) - timedelta(days=WINDOW_PAST_DAYS)
+    window_end = datetime.now(timezone.utc) + timedelta(days=WINDOW_FUTURE_DAYS)
+    for result in calendar.date_search(start=window_start, end=window_end, expand=True):
+        for vevent in result.icalendar_instance.walk("VEVENT"):
+            if str(vevent.get("uid")) == uid:
+                return result
+    return None
 
 
 def _to_ical(event):
@@ -179,21 +197,21 @@ def push_pending(supabase, household_id, source):
                         {"sync_state": "pending_create"}
                     ).eq("id", event["id"]).execute()
                     continue
-                remote = calendar.get_event_by_uid(event["external_uid"])
-                remote.data = _to_ical(event)
-                remote.save()
+                remote = _find_by_uid(calendar, event["external_uid"])
+                if remote:
+                    remote.data = _to_ical(event)
+                    remote.save()
                 supabase.table("events").update({
                     "sync_state": "synced", "last_error": None,
                 }).eq("id", event["id"]).execute()
 
             elif state == "pending_delete":
                 if event.get("external_uid"):
-                    try:
-                        remote = calendar.get_event_by_uid(event["external_uid"])
+                    remote = _find_by_uid(calendar, event["external_uid"])
+                    # None means it's already gone on Apple's side -- the
+                    # outcome we wanted anyway.
+                    if remote:
                         remote.delete()
-                    except NotFoundError:
-                        # Already gone on Apple's side -- the outcome we wanted anyway.
-                        pass
                 supabase.table("events").delete().eq("id", event["id"]).execute()
 
             pushed += 1
