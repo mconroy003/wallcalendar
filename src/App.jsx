@@ -90,7 +90,7 @@ export default function App() {
   } = useCalendarData()
   const { settings, save: saveSettings } = useSettings()
   const asleep = useSleepMode(settings.sleep_start, settings.sleep_end)
-  const { theme, toggle: toggleTheme } = useTheme()
+  const { theme, toggle: toggleTheme } = useTheme(settings.weather_lat, settings.weather_lon)
   useKeyboardAvoidance()
 
   const [view, setView] = useState('month')
