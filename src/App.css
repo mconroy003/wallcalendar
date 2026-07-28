@@ -1454,6 +1454,12 @@ select.field {
   color: var(--text);
 }
 
+.grocery-group-toggle {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
 .grocery-group {
   margin-bottom: 14px;
 }
@@ -1487,6 +1493,11 @@ select.field {
 
 .grocery-category-picker {
   margin: -4px 0 10px 50px;
+}
+
+.grocery-new-store-input {
+  width: 140px;
+  margin-bottom: 0;
 }
 
 /* House Projects -- priority tag gets a color accent so the highest-

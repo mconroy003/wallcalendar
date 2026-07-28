@@ -87,6 +87,7 @@ export default function App() {
     addPerson, updatePerson, deletePerson,
     recipes, mealPlan, addRecipe, deleteRecipe, addMealPlanEntry, deleteMealPlanEntry, addGroceryItems,
     houseProjects, addHouseProject, updateHouseProject, deleteHouseProject,
+    stores, addStore, updateStore, deleteStore,
   } = useCalendarData()
   const { settings, save: saveSettings } = useSettings()
   const asleep = useSleepMode(settings.sleep_start, settings.sleep_end)
@@ -411,7 +412,9 @@ export default function App() {
             lists={groceryLists} onToggleItem={toggleListItem} onAddItem={addListItem}
             onRenameItem={(id, text) => updateListItem(id, { text })}
             onSetCategory={(id, category) => updateListItem(id, { category })}
+            onSetStore={(id, storeId) => updateListItem(id, { store_id: storeId })}
             onDeleteItem={deleteListItem}
+            stores={stores} onAddStore={addStore}
             locked={locked}
           />
         )}
@@ -478,6 +481,10 @@ export default function App() {
           onAddPerson={addPerson}
           onUpdatePerson={updatePerson}
           onDeletePerson={deletePerson}
+          stores={stores}
+          onAddStore={addStore}
+          onUpdateStore={updateStore}
+          onDeleteStore={deleteStore}
         />
       )}
       {activePanel === 'share' && (

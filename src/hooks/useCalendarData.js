@@ -41,13 +41,17 @@ function demoData() {
     { id: 't2', title: 'Feed the dog', person_id: 'p1', recurrence: 'daily' },
     { id: 't3', title: 'Take out recycling', person_id: 'p2', recurrence: 'weekly' },
   ]
+  const stores = [
+    { id: 'st1', name: 'Trader Joe\'s' },
+    { id: 'st2', name: 'Costco' },
+  ]
   const lists = [
     {
       id: 'l1', name: 'Grocery list', kind: 'grocery', items: [
-        { id: 'i1', text: 'Milk', done: false, category: 'Dairy & Eggs' },
-        { id: 'i2', text: 'Eggs', done: false, category: 'Dairy & Eggs' },
-        { id: 'i3', text: 'Bread', done: true, category: 'Pantry' },
-        { id: 'i4', text: 'Bananas', done: false, category: 'Produce' },
+        { id: 'i1', text: 'Milk', done: false, category: 'Dairy & Eggs', store_id: 'st1' },
+        { id: 'i2', text: 'Eggs', done: false, category: 'Dairy & Eggs', store_id: 'st1' },
+        { id: 'i3', text: 'Bread', done: true, category: 'Pantry', store_id: null },
+        { id: 'i4', text: 'Bananas', done: false, category: 'Produce', store_id: 'st2' },
       ]
     },
     {
@@ -75,7 +79,7 @@ function demoData() {
     { id: 'hp2', title: 'Fix squeaky door hinge', size: 'small', priority: 'low', done: false },
     { id: 'hp3', title: 'Replace water heater', size: 'large', priority: 'high', done: false },
   ]
-  return { people, events, tasks, taskCompletions: [], lists, sources, recipes, mealPlan, houseProjects }
+  return { people, events, tasks, taskCompletions: [], lists, sources, recipes, mealPlan, houseProjects, stores }
 }
 
 export function useCalendarData() {
@@ -88,6 +92,7 @@ export function useCalendarData() {
   const [recipes, setRecipes] = useState([])
   const [mealPlan, setMealPlan] = useState([])
   const [houseProjects, setHouseProjects] = useState([])
+  const [stores, setStores] = useState([])
   const [loading, setLoading] = useState(true)
   const demoMode = !SUPABASE_CONFIGURED
 
@@ -103,6 +108,7 @@ export function useCalendarData() {
       setRecipes(d.recipes)
       setMealPlan(d.mealPlan)
       setHouseProjects(d.houseProjects)
+      setStores(d.stores)
       setLoading(false)
       return
     }
@@ -112,7 +118,7 @@ export function useCalendarData() {
     const windowEnd = new Date()
     windowEnd.setDate(windowEnd.getDate() + 120)
 
-    const [peopleRes, eventsRes, tasksRes, completionsRes, listsRes, itemsRes, sourcesRes, recipesRes, ingredientsRes, mealPlanRes, projectsRes] = await Promise.all([
+    const [peopleRes, eventsRes, tasksRes, completionsRes, listsRes, itemsRes, sourcesRes, recipesRes, ingredientsRes, mealPlanRes, projectsRes, storesRes] = await Promise.all([
       supabase.from('people').select('*').eq('household_id', HOUSEHOLD_ID),
       supabase.from('events').select('*')
         .eq('household_id', HOUSEHOLD_ID)
@@ -131,6 +137,7 @@ export function useCalendarData() {
         .gte('for_date', dateKey(windowStart))
         .lte('for_date', dateKey(windowEnd)),
       supabase.from('house_projects').select('*').eq('household_id', HOUSEHOLD_ID),
+      supabase.from('stores').select('*').eq('household_id', HOUSEHOLD_ID),
     ])
 
     // supabase-js resolves { data: null, error } on a failed query instead
@@ -143,7 +150,7 @@ export function useCalendarData() {
     // load. Retry the whole batch a couple of times first instead.
     const allResults = [
       peopleRes, eventsRes, tasksRes, completionsRes, listsRes, itemsRes,
-      sourcesRes, recipesRes, ingredientsRes, mealPlanRes, projectsRes,
+      sourcesRes, recipesRes, ingredientsRes, mealPlanRes, projectsRes, storesRes,
     ]
     if (allResults.some(r => r.error) && attempt < 5) {
       setTimeout(() => loadAll(attempt + 1), Math.min(2000 * attempt, 10000))
@@ -165,6 +172,7 @@ export function useCalendarData() {
     })))
     setMealPlan(mealPlanRes.data || [])
     setHouseProjects(projectsRes.data || [])
+    setStores(storesRes.data || [])
     setLoading(false)
   }, [demoMode])
 
@@ -182,6 +190,7 @@ export function useCalendarData() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'recipe_ingredients' }, loadAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'meal_plan', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'house_projects', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'stores', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
       .subscribe()
 
     // Belt-and-suspenders on top of Realtime, for the case this kiosk cares
@@ -388,6 +397,35 @@ export function useCalendarData() {
     await loadAll()
   }, [demoMode, loadAll])
 
+  const addStore = useCallback(async (name) => {
+    if (demoMode) {
+      setStores(prev => [...prev, { id: `local-${Date.now()}`, name }])
+      return
+    }
+    await supabase.from('stores').insert({ household_id: HOUSEHOLD_ID, name })
+    await loadAll()
+  }, [demoMode, loadAll])
+
+  const updateStore = useCallback(async (storeId, patch) => {
+    if (demoMode) {
+      setStores(prev => prev.map(s => s.id === storeId ? { ...s, ...patch } : s))
+      return
+    }
+    await supabase.from('stores').update(patch).eq('id', storeId)
+    await loadAll()
+  }, [demoMode, loadAll])
+
+  const deleteStore = useCallback(async (storeId) => {
+    if (demoMode) {
+      setStores(prev => prev.filter(s => s.id !== storeId))
+      return
+    }
+    // Grocery items referencing this store just lose the reference
+    // (store_id -> set null via the FK) rather than being deleted too.
+    await supabase.from('stores').delete().eq('id', storeId)
+    await loadAll()
+  }, [demoMode, loadAll])
+
   const addRecipe = useCallback(async ({ title, source_url = null, image_url = null, servings = null, instructions = null, ingredients = [] }) => {
     if (demoMode) {
       const id = `local-${Date.now()}`
@@ -483,7 +521,7 @@ export function useCalendarData() {
   }, [demoMode, loadAll])
 
   return {
-    people, events, tasks, taskCompletions, lists, sources, recipes, mealPlan, houseProjects, loading, demoMode,
+    people, events, tasks, taskCompletions, lists, sources, recipes, mealPlan, houseProjects, stores, loading, demoMode,
     writableSource,
     addEvent, updateEvent, deleteEvent,
     toggleTaskCompletion, addTask, updateTask, deleteTask,
@@ -491,5 +529,6 @@ export function useCalendarData() {
     addPerson, updatePerson, deletePerson,
     addRecipe, deleteRecipe, addMealPlanEntry, deleteMealPlanEntry, addGroceryItems,
     addHouseProject, updateHouseProject, deleteHouseProject,
+    addStore, updateStore, deleteStore,
   }
 }

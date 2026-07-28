@@ -132,6 +132,16 @@ create table lists (
   created_at timestamptz not null default now()
 );
 
+-- User-defined stores to assign grocery items to, so the list can be
+-- grouped by store (in addition to category) -- useful when a shopping
+-- trip covers more than one store.
+create table stores (
+  id uuid primary key default uuid_generate_v4(),
+  household_id uuid references households(id) on delete cascade not null,
+  name text not null,
+  created_at timestamptz not null default now()
+);
+
 create table list_items (
   id uuid primary key default uuid_generate_v4(),
   list_id uuid references lists(id) on delete cascade not null,
@@ -140,6 +150,7 @@ create table list_items (
   -- Only meaningful for grocery-kind lists (Produce/Dairy & Eggs/Pantry/
   -- Household/etc); null groups under "Other" in the UI.
   category text,
+  store_id uuid references stores(id) on delete set null,
   created_at timestamptz not null default now()
 );
 
@@ -218,7 +229,7 @@ create table devices (
 -- app has no way to hear about it and the UI just sits there unchanged.
 alter publication supabase_realtime add table
   events, tasks, task_completions, lists, list_items, settings, people, calendar_sources,
-  recipes, recipe_ingredients, meal_plan, house_projects;
+  recipes, recipe_ingredients, meal_plan, house_projects, stores;
 
 -- === Row Level Security ===
 -- Every table is scoped to households the logged-in user belongs to.
@@ -240,6 +251,7 @@ alter table recipes enable row level security;
 alter table recipe_ingredients enable row level security;
 alter table meal_plan enable row level security;
 alter table house_projects enable row level security;
+alter table stores enable row level security;
 
 create function is_household_member(hid uuid) returns boolean as $$
   select exists (
@@ -275,7 +287,7 @@ do $$
 declare
   t text;
 begin
-  foreach t in array array['people', 'calendar_sources', 'events', 'tasks', 'lists', 'settings', 'devices', 'recipes', 'meal_plan', 'house_projects']
+  foreach t in array array['people', 'calendar_sources', 'events', 'tasks', 'lists', 'settings', 'devices', 'recipes', 'meal_plan', 'house_projects', 'stores']
   loop
     execute format('create policy "read own household" on %I for select using (is_household_member(household_id));', t);
     execute format('create policy "edit own household" on %I for insert with check (can_edit_household(household_id));', t);

@@ -12,15 +12,33 @@ function groupByCategory(items) {
   }
   const known = CATEGORY_ORDER.filter(c => groups[c])
   const extra = Object.keys(groups).filter(c => !CATEGORY_ORDER.includes(c))
-  return [...known, ...extra].map(cat => ({ cat, items: groups[cat] }))
+  return [...known, ...extra].map(cat => ({ key: cat, label: cat, items: groups[cat] }))
 }
 
-export default function GroceryView({ lists, onToggleItem, onAddItem, onRenameItem, onSetCategory, onDeleteItem, locked }) {
+function groupByStore(items, stores) {
+  const groups = {}
+  for (const item of items) {
+    const key = item.store_id || 'none'
+    ;(groups[key] = groups[key] || []).push(item)
+  }
+  const order = [...stores.map(s => s.id), 'none']
+  return order.filter(key => groups[key]).map(key => ({
+    key,
+    label: key === 'none' ? 'No Store' : (stores.find(s => s.id === key)?.name || 'No Store'),
+    items: groups[key],
+  }))
+}
+
+export default function GroceryView({ lists, onToggleItem, onAddItem, onRenameItem, onSetCategory, onSetStore, onDeleteItem, stores, onAddStore, locked }) {
   const [drafts, setDrafts] = useState({})
   const [editingId, setEditingId] = useState(null)
   const [editValue, setEditValue] = useState('')
-  // Which item's category-picker chip row is expanded -- only one at a time.
-  const [categoryPickerId, setCategoryPickerId] = useState(null)
+  // Which item's picker chip row is expanded -- only one at a time, shared
+  // between the category and store pickers since only one can be open.
+  const [pickerId, setPickerId] = useState(null)
+  const [pickerKind, setPickerKind] = useState(null)
+  const [newStoreName, setNewStoreName] = useState('')
+  const [groupMode, setGroupMode] = useState('category')
   const scrollRef = useDragScroll('y')
 
   function submit(listId) {
@@ -39,21 +57,55 @@ export default function GroceryView({ lists, onToggleItem, onAddItem, onRenameIt
     if (text) onRenameItem(editingId, text)
     setEditingId(null)
   }
+  function openPicker(itemId, kind) {
+    const closing = pickerId === itemId && pickerKind === kind
+    setPickerId(closing ? null : itemId)
+    setPickerKind(closing ? null : kind)
+    setNewStoreName('')
+  }
   function pickCategory(itemId, category) {
     onSetCategory(itemId, category)
-    setCategoryPickerId(null)
+    setPickerId(null)
+  }
+  function pickStore(itemId, storeId) {
+    onSetStore(itemId, storeId)
+    setPickerId(null)
+  }
+  function submitNewStore(itemId) {
+    const text = newStoreName.trim()
+    if (!text) return
+    onAddStore(text)
+    setNewStoreName('')
+    // The new store's row will show up once it comes back over Realtime --
+    // nothing to select here yet since we don't have its id back.
   }
 
   return (
     <div className="main-view drag-scroll" ref={scrollRef}>
+      <div className="grocery-group-toggle">
+        <button
+          type="button"
+          className={`who-chip ${groupMode === 'category' ? 'selected' : ''}`}
+          onClick={() => setGroupMode('category')}
+        >
+          By Category
+        </button>
+        <button
+          type="button"
+          className={`who-chip ${groupMode === 'store' ? 'selected' : ''}`}
+          onClick={() => setGroupMode('store')}
+        >
+          By Store
+        </button>
+      </div>
       {lists.map(list => {
-        const groups = groupByCategory(list.items)
+        const groups = groupMode === 'store' ? groupByStore(list.items, stores) : groupByCategory(list.items)
         return (
           <div key={list.id} className="list-block">
             {lists.length > 1 && <div className="list-block-title">{list.name}</div>}
             {groups.map(g => (
-              <div key={g.cat} className="grocery-group">
-                <div className="grocery-category">{g.cat}</div>
+              <div key={g.key} className="grocery-group">
+                <div className="grocery-category">{g.label}</div>
                 <div className="card-list">
                   {g.items.map(item => (
                     <div key={item.id}>
@@ -90,7 +142,15 @@ export default function GroceryView({ lists, onToggleItem, onAddItem, onRenameIt
                           type="button"
                           className="grocery-category-tag"
                           disabled={locked}
-                          onClick={() => setCategoryPickerId(categoryPickerId === item.id ? null : item.id)}
+                          onClick={() => openPicker(item.id, 'store')}
+                        >
+                          {stores.find(s => s.id === item.store_id)?.name || 'No store'}
+                        </button>
+                        <button
+                          type="button"
+                          className="grocery-category-tag"
+                          disabled={locked}
+                          onClick={() => openPicker(item.id, 'category')}
                         >
                           {item.category || 'Other'}
                         </button>
@@ -98,7 +158,7 @@ export default function GroceryView({ lists, onToggleItem, onAddItem, onRenameIt
                           <button className="task-delete" aria-label="Delete item" onClick={() => onDeleteItem(item.id)}>×</button>
                         )}
                       </div>
-                      {categoryPickerId === item.id && (
+                      {pickerId === item.id && pickerKind === 'category' && (
                         <div className="who-row grocery-category-picker">
                           {CATEGORY_ORDER.map(cat => (
                             <button
@@ -110,6 +170,35 @@ export default function GroceryView({ lists, onToggleItem, onAddItem, onRenameIt
                               {cat}
                             </button>
                           ))}
+                        </div>
+                      )}
+                      {pickerId === item.id && pickerKind === 'store' && (
+                        <div className="who-row grocery-category-picker">
+                          <button
+                            type="button"
+                            className={`who-chip ${!item.store_id ? 'selected' : ''}`}
+                            onClick={() => pickStore(item.id, null)}
+                          >
+                            No store
+                          </button>
+                          {stores.map(s => (
+                            <button
+                              key={s.id}
+                              type="button"
+                              className={`who-chip ${item.store_id === s.id ? 'selected' : ''}`}
+                              onClick={() => pickStore(item.id, s.id)}
+                            >
+                              {s.name}
+                            </button>
+                          ))}
+                          <input
+                            className="field grocery-new-store-input"
+                            autoComplete="off"
+                            placeholder="+ Add store…"
+                            value={newStoreName}
+                            onChange={e => setNewStoreName(e.target.value)}
+                            onKeyDown={e => e.key === 'Enter' && submitNewStore(item.id)}
+                          />
                         </div>
                       )}
                     </div>

@@ -7,6 +7,7 @@ const PERSON_COLORS = ['#1a73e8', '#33b679', '#8e24aa', '#e67c73', '#f4511e', '#
 export default function SettingsPanel({
   settings, onSave, locked, onLock, onUnlock, onClose,
   people, onAddPerson, onUpdatePerson, onDeletePerson,
+  stores, onAddStore, onUpdateStore, onDeleteStore,
 }) {
   const scrollRef = useDragScroll('y')
   const [pinInput, setPinInput] = useState('')
@@ -20,6 +21,9 @@ export default function SettingsPanel({
   const [editPersonName, setEditPersonName] = useState('')
   const [newPersonName, setNewPersonName] = useState('')
   const [newPersonColor, setNewPersonColor] = useState(PERSON_COLORS[0])
+  const [editingStoreId, setEditingStoreId] = useState(null)
+  const [editStoreName, setEditStoreName] = useState('')
+  const [newStoreName, setNewStoreName] = useState('')
 
   function startPersonEdit(person) {
     if (locked) return
@@ -39,6 +43,25 @@ export default function SettingsPanel({
     onAddPerson({ name: text, color: newPersonColor })
     setNewPersonName('')
     setNewPersonColor(PERSON_COLORS[(people.length + 1) % PERSON_COLORS.length])
+  }
+
+  function startStoreEdit(store) {
+    if (locked) return
+    setEditingStoreId(store.id)
+    setEditStoreName(store.name)
+  }
+
+  function commitStoreEdit() {
+    const text = editStoreName.trim()
+    if (text) onUpdateStore(editingStoreId, { name: text })
+    setEditingStoreId(null)
+  }
+
+  function submitAddStore() {
+    const text = newStoreName.trim()
+    if (!text) return
+    onAddStore(text)
+    setNewStoreName('')
   }
 
   async function savePin() {
@@ -172,6 +195,51 @@ export default function SettingsPanel({
                 ))}
               </div>
               <button className="btn primary" onClick={submitAddPerson}>Add person</button>
+            </div>
+          )}
+        </div>
+
+        <div className="list-block">
+          <div className="list-block-title">Grocery stores</div>
+          <p className="field-label">
+            Assign a store to grocery items so the list can be grouped by store.
+          </p>
+          <div className="task-list">
+            {stores.map(s => (
+              <div key={s.id} className="task-row">
+                {editingStoreId === s.id ? (
+                  <input
+                    className="field task-inline-edit" autoComplete="off"
+                    value={editStoreName} autoFocus
+                    onChange={e => setEditStoreName(e.target.value)}
+                    onBlur={commitStoreEdit}
+                    onKeyDown={e => e.key === 'Enter' && commitStoreEdit()}
+                  />
+                ) : (
+                  <span className="task-title" onClick={() => startStoreEdit(s)}>{s.name}</span>
+                )}
+                {!locked && (
+                  <button
+                    className="task-delete"
+                    aria-label={`Remove ${s.name}`}
+                    onClick={() => onDeleteStore(s.id)}
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            ))}
+            {stores.length === 0 && <div className="week-col-empty">No stores added yet</div>}
+          </div>
+          {!locked && (
+            <div className="list-add-row">
+              <input
+                className="field" autoComplete="off" placeholder="Store name" style={{ marginBottom: 0 }}
+                value={newStoreName}
+                onChange={e => setNewStoreName(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && submitAddStore()}
+              />
+              <button className="btn primary" onClick={submitAddStore}>Add</button>
             </div>
           )}
         </div>
