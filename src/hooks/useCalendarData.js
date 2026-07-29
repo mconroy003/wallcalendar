@@ -79,7 +79,22 @@ function demoData() {
     { id: 'hp2', title: 'Fix squeaky door hinge', size: 'small', priority: 'low', done: false },
     { id: 'hp3', title: 'Replace water heater', size: 'large', priority: 'high', done: false },
   ]
-  return { people, events, tasks, taskCompletions: [], lists, sources, recipes, mealPlan, houseProjects, stores }
+  const trips = [
+    {
+      id: 't1', title: 'Hawaii', destination: 'Oahu, HI', start_date: null, end_date: null,
+      status: 'idea', notes: '', activities: [
+        { id: 'ta1', title: 'Snorkeling at Hanauma Bay', url: null, notes: null, done: false },
+        { id: 'ta2', title: 'Hike Diamond Head', url: null, notes: null, done: true },
+      ],
+    },
+    {
+      id: 't2', title: 'Colorado ski trip', destination: 'Breckenridge, CO',
+      start_date: dateKey(new Date(today.getFullYear(), today.getMonth() + 2, 10)),
+      end_date: dateKey(new Date(today.getFullYear(), today.getMonth() + 2, 15)),
+      status: 'booked', notes: 'Cabin booked through Airbnb', activities: [],
+    },
+  ]
+  return { people, events, tasks, taskCompletions: [], lists, sources, recipes, mealPlan, houseProjects, stores, trips }
 }
 
 export function useCalendarData() {
@@ -93,6 +108,7 @@ export function useCalendarData() {
   const [mealPlan, setMealPlan] = useState([])
   const [houseProjects, setHouseProjects] = useState([])
   const [stores, setStores] = useState([])
+  const [trips, setTrips] = useState([])
   const [loading, setLoading] = useState(true)
   const demoMode = !SUPABASE_CONFIGURED
 
@@ -109,6 +125,7 @@ export function useCalendarData() {
       setMealPlan(d.mealPlan)
       setHouseProjects(d.houseProjects)
       setStores(d.stores)
+      setTrips(d.trips)
       setLoading(false)
       return
     }
@@ -118,7 +135,7 @@ export function useCalendarData() {
     const windowEnd = new Date()
     windowEnd.setDate(windowEnd.getDate() + 120)
 
-    const [peopleRes, eventsRes, tasksRes, completionsRes, listsRes, itemsRes, sourcesRes, recipesRes, ingredientsRes, mealPlanRes, projectsRes, storesRes] = await Promise.all([
+    const [peopleRes, eventsRes, tasksRes, completionsRes, listsRes, itemsRes, sourcesRes, recipesRes, ingredientsRes, mealPlanRes, projectsRes, storesRes, tripsRes, tripActivitiesRes] = await Promise.all([
       supabase.from('people').select('*').eq('household_id', HOUSEHOLD_ID),
       supabase.from('events').select('*')
         .eq('household_id', HOUSEHOLD_ID)
@@ -138,6 +155,8 @@ export function useCalendarData() {
         .lte('for_date', dateKey(windowEnd)),
       supabase.from('house_projects').select('*').eq('household_id', HOUSEHOLD_ID),
       supabase.from('stores').select('*').eq('household_id', HOUSEHOLD_ID),
+      supabase.from('trips').select('*').eq('household_id', HOUSEHOLD_ID),
+      supabase.from('trip_activities').select('*'),
     ])
 
     // supabase-js resolves { data: null, error } on a failed query instead
@@ -151,6 +170,7 @@ export function useCalendarData() {
     const allResults = [
       peopleRes, eventsRes, tasksRes, completionsRes, listsRes, itemsRes,
       sourcesRes, recipesRes, ingredientsRes, mealPlanRes, projectsRes, storesRes,
+      tripsRes, tripActivitiesRes,
     ]
     if (allResults.some(r => r.error) && attempt < 5) {
       setTimeout(() => loadAll(attempt + 1), Math.min(2000 * attempt, 10000))
@@ -173,6 +193,10 @@ export function useCalendarData() {
     setMealPlan(mealPlanRes.data || [])
     setHouseProjects(projectsRes.data || [])
     setStores(storesRes.data || [])
+    setTrips((tripsRes.data || []).map(t => ({
+      ...t,
+      activities: (tripActivitiesRes.data || []).filter(a => a.trip_id === t.id),
+    })))
     setLoading(false)
   }, [demoMode])
 
@@ -191,6 +215,8 @@ export function useCalendarData() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'meal_plan', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'house_projects', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'stores', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trips', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_activities' }, loadAll)
       .subscribe()
 
     // Belt-and-suspenders on top of Realtime, for the case this kiosk cares
@@ -520,8 +546,73 @@ export function useCalendarData() {
     await loadAll()
   }, [demoMode, loadAll])
 
+  const addTrip = useCallback(async ({ title, destination = null, start_date = null, end_date = null }) => {
+    if (demoMode) {
+      setTrips(prev => [...prev, {
+        id: `local-${Date.now()}`, title, destination, start_date, end_date,
+        status: 'idea', notes: '', activities: [],
+      }])
+      return
+    }
+    await supabase.from('trips').insert({
+      household_id: HOUSEHOLD_ID, title, destination, start_date, end_date, status: 'idea',
+    })
+    await loadAll()
+  }, [demoMode, loadAll])
+
+  const updateTrip = useCallback(async (tripId, patch) => {
+    if (demoMode) {
+      setTrips(prev => prev.map(t => t.id === tripId ? { ...t, ...patch } : t))
+      return
+    }
+    await supabase.from('trips').update(patch).eq('id', tripId)
+    await loadAll()
+  }, [demoMode, loadAll])
+
+  const deleteTrip = useCallback(async (tripId) => {
+    if (demoMode) {
+      setTrips(prev => prev.filter(t => t.id !== tripId))
+      return
+    }
+    // trip_activities cascades on delete.
+    await supabase.from('trips').delete().eq('id', tripId)
+    await loadAll()
+  }, [demoMode, loadAll])
+
+  const addTripActivity = useCallback(async (tripId, { title, url = null, notes = null }) => {
+    if (demoMode) {
+      setTrips(prev => prev.map(t => t.id === tripId
+        ? { ...t, activities: [...t.activities, { id: `local-${Date.now()}`, title, url, notes, done: false }] }
+        : t))
+      return
+    }
+    await supabase.from('trip_activities').insert({ trip_id: tripId, title, url, notes, done: false })
+    await loadAll()
+  }, [demoMode, loadAll])
+
+  const updateTripActivity = useCallback(async (activityId, patch) => {
+    if (demoMode) {
+      setTrips(prev => prev.map(t => ({
+        ...t,
+        activities: t.activities.map(a => a.id === activityId ? { ...a, ...patch } : a),
+      })))
+      return
+    }
+    await supabase.from('trip_activities').update(patch).eq('id', activityId)
+    await loadAll()
+  }, [demoMode, loadAll])
+
+  const deleteTripActivity = useCallback(async (activityId) => {
+    if (demoMode) {
+      setTrips(prev => prev.map(t => ({ ...t, activities: t.activities.filter(a => a.id !== activityId) })))
+      return
+    }
+    await supabase.from('trip_activities').delete().eq('id', activityId)
+    await loadAll()
+  }, [demoMode, loadAll])
+
   return {
-    people, events, tasks, taskCompletions, lists, sources, recipes, mealPlan, houseProjects, stores, loading, demoMode,
+    people, events, tasks, taskCompletions, lists, sources, recipes, mealPlan, houseProjects, stores, trips, loading, demoMode,
     writableSource,
     addEvent, updateEvent, deleteEvent,
     toggleTaskCompletion, addTask, updateTask, deleteTask,
@@ -530,5 +621,6 @@ export function useCalendarData() {
     addRecipe, deleteRecipe, addMealPlanEntry, deleteMealPlanEntry, addGroceryItems,
     addHouseProject, updateHouseProject, deleteHouseProject,
     addStore, updateStore, deleteStore,
+    addTrip, updateTrip, deleteTrip, addTripActivity, updateTripActivity, deleteTripActivity,
   }
 }

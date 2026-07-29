@@ -200,6 +200,32 @@ create table house_projects (
   created_at timestamptz not null default now()
 );
 
+-- Trip planner: track vacations under consideration with a tentative
+-- timeline, grouped by how firm the plan is, plus a flat checklist of
+-- activities (typed notes and/or a link) per trip.
+create table trips (
+  id uuid primary key default uuid_generate_v4(),
+  household_id uuid references households(id) on delete cascade not null,
+  title text not null,
+  destination text,
+  -- Both nullable -- a trip can just be an idea with no dates decided yet.
+  start_date date,
+  end_date date,
+  status text not null default 'idea' check (status in ('idea', 'planning', 'booked', 'done')),
+  notes text,
+  created_at timestamptz not null default now()
+);
+
+create table trip_activities (
+  id uuid primary key default uuid_generate_v4(),
+  trip_id uuid references trips(id) on delete cascade not null,
+  title text not null,
+  url text,
+  notes text,
+  done boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
 -- Singleton-ish per-household config: sleep schedule, parental lock PIN hash,
 -- weather location. Keeping this as key/value keeps future additions cheap.
 create table settings (
@@ -229,7 +255,7 @@ create table devices (
 -- app has no way to hear about it and the UI just sits there unchanged.
 alter publication supabase_realtime add table
   events, tasks, task_completions, lists, list_items, settings, people, calendar_sources,
-  recipes, recipe_ingredients, meal_plan, house_projects, stores;
+  recipes, recipe_ingredients, meal_plan, house_projects, stores, trips, trip_activities;
 
 -- === Row Level Security ===
 -- Every table is scoped to households the logged-in user belongs to.
@@ -252,6 +278,8 @@ alter table recipe_ingredients enable row level security;
 alter table meal_plan enable row level security;
 alter table house_projects enable row level security;
 alter table stores enable row level security;
+alter table trips enable row level security;
+alter table trip_activities enable row level security;
 
 create function is_household_member(hid uuid) returns boolean as $$
   select exists (
@@ -287,7 +315,7 @@ do $$
 declare
   t text;
 begin
-  foreach t in array array['people', 'calendar_sources', 'events', 'tasks', 'lists', 'settings', 'devices', 'recipes', 'meal_plan', 'house_projects', 'stores']
+  foreach t in array array['people', 'calendar_sources', 'events', 'tasks', 'lists', 'settings', 'devices', 'recipes', 'meal_plan', 'house_projects', 'stores', 'trips']
   loop
     execute format('create policy "read own household" on %I for select using (is_household_member(household_id));', t);
     execute format('create policy "edit own household" on %I for insert with check (can_edit_household(household_id));', t);
@@ -317,4 +345,12 @@ create policy "read recipe ingredients" on recipe_ingredients for select using (
 );
 create policy "write recipe ingredients" on recipe_ingredients for all using (
   exists (select 1 from recipes where recipes.id = recipe_ingredients.recipe_id and can_edit_household(recipes.household_id))
+);
+
+-- trip_activities inherits access via its parent trip's household.
+create policy "read trip activities" on trip_activities for select using (
+  exists (select 1 from trips where trips.id = trip_activities.trip_id and is_household_member(trips.household_id))
+);
+create policy "write trip activities" on trip_activities for all using (
+  exists (select 1 from trips where trips.id = trip_activities.trip_id and can_edit_household(trips.household_id))
 );
