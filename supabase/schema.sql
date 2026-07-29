@@ -208,6 +208,9 @@ create table trips (
   household_id uuid references households(id) on delete cascade not null,
   title text not null,
   destination text,
+  -- A link at the trip level itself (a shared planning doc, a booking
+  -- page), same idea as the per-activity link below.
+  url text,
   -- Both nullable -- a trip can just be an idea with no dates decided yet.
   start_date date,
   end_date date,

@@ -77,6 +77,15 @@ export default function TripDetailModal({
     onUpdateActivity(editingUrlFor, { url: urlDraft.trim() || null })
     setEditingUrlFor(null)
   }
+  function startTripUrlEdit() {
+    if (locked) return
+    setEditingUrlFor('trip')
+    setUrlDraft(trip.url || '')
+  }
+  function commitTripUrlEdit() {
+    onUpdate(trip.id, { url: urlDraft.trim() || null })
+    setEditingUrlFor(null)
+  }
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -103,6 +112,31 @@ export default function TripDetailModal({
             <p className="field-label" onClick={() => startFieldEdit('destination')}>
               {trip.destination || 'Add a destination…'}
             </p>
+          )}
+
+          {trip.url ? (
+            <a
+              className="grocery-category-tag" href={trip.url} target="_blank" rel="noreferrer"
+              style={{ display: 'inline-block', marginBottom: 12 }}
+            >
+              Link ↗
+            </a>
+          ) : (
+            <button
+              type="button" className="grocery-category-tag" disabled={locked}
+              style={{ marginBottom: 12 }} onClick={startTripUrlEdit}
+            >
+              + Link
+            </button>
+          )}
+          {editingUrlFor === 'trip' && (
+            <div className="who-row grocery-category-picker" style={{ margin: '0 0 12px', flexWrap: 'nowrap' }}>
+              <input
+                className="field" autoComplete="off" autoFocus placeholder="https://…"
+                value={urlDraft} onChange={e => setUrlDraft(e.target.value)}
+                onBlur={commitTripUrlEdit} onKeyDown={e => e.key === 'Enter' && commitTripUrlEdit()}
+              />
+            </div>
           )}
 
           <label className="field-label" style={{ marginTop: 8 }}>Status</label>
