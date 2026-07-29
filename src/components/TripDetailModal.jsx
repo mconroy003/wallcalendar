@@ -203,7 +203,7 @@ export default function TripDetailModal({
           </div>
 
           {!locked && (
-            <div className="list-add-row-stacked">
+            <div className="list-add-row-stacked" style={{ marginTop: 16, gap: 12 }}>
               <input
                 className="field" autoComplete="off" placeholder="Activity name"
                 value={newActivityTitle}
