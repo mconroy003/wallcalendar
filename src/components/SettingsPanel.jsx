@@ -176,7 +176,7 @@ export default function SettingsPanel({
             {people.length === 0 && <div className="week-col-empty">No one added yet</div>}
           </div>
           {!locked && (
-            <div className="list-add-row-stacked">
+            <div className="list-add-row list-add-row-stacked">
               <input
                 className="field" autoComplete="off" placeholder="Name"
                 value={newPersonName}
