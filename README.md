@@ -10,7 +10,7 @@ lock, multi-device sync, and a phone app -- without the $79/year.
 src/                    React frontend (also the phone PWA)
 supabase/schema.sql     Database schema + row-level security
 supabase/seed.sql       Bootstraps your household, people, lists, chores
-supabase/functions/     Edge Function for sending share-access invites
+supabase/functions/     Edge Functions: share invites, recipe import, voice-add groceries
 sync/                   Python cron job: ICS feeds + email-to-calendar
 scripts/install-pi.sh   One-shot Pi installer (kiosk, services, cron)
 scripts/screen-power.sh Hard display on/off for scheduled sleep
@@ -310,6 +310,35 @@ supabase functions deploy invite-member
 
 Then use the share panel (the up-arrow icon in the header).
 
+### 10. Add grocery items by voice (Siri / HomePod, optional)
+
+`add-grocery-item` is a small Edge Function built for a Siri Shortcut
+rather than the app itself -- there's no signed-in session to check when
+Siri calls it, so a shared secret stands in for a login instead:
+
+```bash
+supabase functions deploy add-grocery-item --no-verify-jwt
+supabase secrets set SHORTCUTS_SECRET=<a long random string>
+```
+
+`--no-verify-jwt` is required here (unlike the other two functions above) --
+the caller has no Supabase auth token at all. It expects a POST body of
+`{"text": "milk", "secret": "..."}` and guesses a category the same way
+the app itself does when you type an item in.
+
+To wire it up: on iPhone, Shortcuts app -> New Shortcut -> add "Get
+Contents of URL", set it to POST to the function's URL
+(`https://<project-ref>.supabase.co/functions/v1/add-grocery-item`) with a
+JSON body containing your secret and a "Dictate Text" (or Siri's
+built-in phrase-parameter) result as `text`. Name the shortcut something
+you can say naturally, then set its Siri phrase in the shortcut's details.
+Personal Shortcuts with a Siri phrase sync to every HomePod signed into
+the same iCloud account automatically -- nothing extra to configure on
+the HomePod itself. `guessGroceryCategory` is duplicated in
+`supabase/functions/add-grocery-item/groceryCategories.ts` since Edge
+Functions deploy as an isolated bundle and can't import from `src/`; keep
+the two in sync by hand if the categorization rules change.
+
 ## Feature status
 
 | Feature | Status |
@@ -322,6 +351,7 @@ Then use the share panel (the up-arrow icon in the header).
 | Color coding per person | Done |
 | Chore chart with daily completion | Done |
 | Custom lists (grocery included) | Done |
+| Add grocery items by voice (Siri Shortcut / HomePod) | Done (needs the Edge Function deployed + a Shortcut set up) |
 | Weather | Done (Open-Meteo, no API key) |
 | Sleep mode | Done (in-app dimming + optional hard HDMI off) |
 | Parental lock | Done (hashed PIN, persisted, syncs across devices) |
