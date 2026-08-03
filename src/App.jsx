@@ -27,7 +27,7 @@ import { useSleepMode } from './hooks/useSleepMode'
 import { useKeyboardAvoidance } from './hooks/useKeyboardAvoidance'
 import { useTheme } from './hooks/useTheme'
 
-const WEEKDAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
+const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'
@@ -59,7 +59,7 @@ function weekRangeLabel(days) {
 
 function buildMonthMatrix(year, month) {
   const firstOfMonth = new Date(year, month, 1)
-  const startOffset = (firstOfMonth.getDay() + 6) % 7
+  const startOffset = firstOfMonth.getDay()
   const gridStart = new Date(year, month, 1 - startOffset)
   const cells = []
   for (let i = 0; i < 42; i++) {
@@ -127,7 +127,7 @@ export default function App() {
   const cells = useMemo(() => buildMonthMatrix(viewYear, viewMonth), [viewYear, viewMonth])
 
   const weekDays = useMemo(() => {
-    const startOffset = (dateAnchor.getDay() + 6) % 7
+    const startOffset = dateAnchor.getDay()
     const start = new Date(dateAnchor)
     start.setDate(start.getDate() - startOffset)
     return Array.from({ length: 7 }, (_, i) => {
