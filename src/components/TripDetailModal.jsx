@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useDragScroll } from '../hooks/useDragScroll'
+import TripActivityDetailModal, { parseLinks } from './TripActivityDetailModal'
 
 const STATUSES = ['idea', 'planning', 'booked', 'done']
 
@@ -28,10 +29,9 @@ export default function TripDetailModal({
   const [notes, setNotes] = useState(trip.notes || '')
   const [newActivityTitle, setNewActivityTitle] = useState('')
   const [newActivityUrl, setNewActivityUrl] = useState('')
-  const [editingUrlFor, setEditingUrlFor] = useState(null)
+  const [editingUrlFor, setEditingUrlFor] = useState(null) // 'trip' | null -- the trip's own link
   const [urlDraft, setUrlDraft] = useState('')
-  const [editingActivityId, setEditingActivityId] = useState(null)
-  const [editingActivityValue, setEditingActivityValue] = useState('')
+  const [openActivityId, setOpenActivityId] = useState(null)
 
   function startFieldEdit(field) {
     if (locked) return
@@ -58,25 +58,6 @@ export default function TripDetailModal({
     setNewActivityTitle('')
     setNewActivityUrl('')
   }
-  function startActivityEdit(activity) {
-    if (locked) return
-    setEditingActivityId(activity.id)
-    setEditingActivityValue(activity.title)
-  }
-  function commitActivityEdit() {
-    const text = editingActivityValue.trim()
-    if (text) onUpdateActivity(editingActivityId, { title: text })
-    setEditingActivityId(null)
-  }
-  function startUrlEdit(activity) {
-    if (locked) return
-    setEditingUrlFor(activity.id)
-    setUrlDraft(activity.url || '')
-  }
-  function commitUrlEdit() {
-    onUpdateActivity(editingUrlFor, { url: urlDraft.trim() || null })
-    setEditingUrlFor(null)
-  }
   function startTripUrlEdit() {
     if (locked) return
     setEditingUrlFor('trip')
@@ -87,7 +68,10 @@ export default function TripDetailModal({
     setEditingUrlFor(null)
   }
 
+  const openActivity = trip.activities.find(a => a.id === openActivityId) || null
+
   return (
+    <>
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={e => e.stopPropagation()}>
         <div className="modal-scroll drag-scroll" ref={scrollRef}>
@@ -177,14 +161,15 @@ export default function TripDetailModal({
 
           <label className="field-label" style={{ marginTop: 16 }}>Activities</label>
           <div className="card-list">
-            {trip.activities.map(activity => (
-              <div key={activity.id}>
-                <div className="card-row">
+            {trip.activities.map(activity => {
+              const linkCount = parseLinks(activity.url).length
+              return (
+                <div key={activity.id} className="card-row" onClick={() => setOpenActivityId(activity.id)}>
                   <button
                     type="button"
                     className={`check-box${activity.done ? ' checked' : ''}`}
                     disabled={locked}
-                    onClick={() => onUpdateActivity(activity.id, { done: !activity.done })}
+                    onClick={e => { e.stopPropagation(); onUpdateActivity(activity.id, { done: !activity.done }) }}
                     aria-label={activity.done ? 'Mark not done' : 'Mark done'}
                   >
                     {activity.done && (
@@ -193,46 +178,24 @@ export default function TripDetailModal({
                       </svg>
                     )}
                   </button>
-                  {editingActivityId === activity.id ? (
-                    <input
-                      className="field task-inline-edit" autoComplete="off" autoFocus
-                      value={editingActivityValue}
-                      onChange={e => setEditingActivityValue(e.target.value)}
-                      onBlur={commitActivityEdit}
-                      onKeyDown={e => e.key === 'Enter' && commitActivityEdit()}
-                    />
-                  ) : (
-                    <div className={`card-row-title${activity.done ? ' done' : ''}`} onClick={() => startActivityEdit(activity)}>
-                      {activity.title}
-                    </div>
-                  )}
-                  {activity.url ? (
-                    <a
-                      className="grocery-category-tag" href={activity.url} target="_blank" rel="noreferrer"
-                      onClick={e => e.stopPropagation()}
-                    >
-                      Link ↗
-                    </a>
-                  ) : (
-                    <button type="button" className="grocery-category-tag" disabled={locked} onClick={() => startUrlEdit(activity)}>
-                      + Link
-                    </button>
+                  <div className="card-row-main">
+                    <div className={`card-row-title${activity.done ? ' done' : ''}`}>{activity.title}</div>
+                    {activity.notes && <div className="card-row-sub">{activity.notes}</div>}
+                  </div>
+                  {linkCount > 0 && (
+                    <span className="grocery-category-tag">{linkCount === 1 ? 'Link ↗' : `${linkCount} Links ↗`}</span>
                   )}
                   {!locked && (
-                    <button className="task-delete" aria-label="Delete activity" onClick={() => onDeleteActivity(activity.id)}>×</button>
+                    <button
+                      className="task-delete" aria-label="Delete activity"
+                      onClick={e => { e.stopPropagation(); onDeleteActivity(activity.id) }}
+                    >
+                      ×
+                    </button>
                   )}
                 </div>
-                {editingUrlFor === activity.id && (
-                  <div className="who-row grocery-category-picker" style={{ flexWrap: 'nowrap' }}>
-                    <input
-                      className="field" autoComplete="off" autoFocus placeholder="https://…"
-                      value={urlDraft} onChange={e => setUrlDraft(e.target.value)}
-                      onBlur={commitUrlEdit} onKeyDown={e => e.key === 'Enter' && commitUrlEdit()}
-                    />
-                  </div>
-                )}
-              </div>
-            ))}
+              )
+            })}
             {trip.activities.length === 0 && <div className="week-col-empty">No activities yet</div>}
           </div>
 
@@ -265,5 +228,15 @@ export default function TripDetailModal({
         </div>
       </div>
     </div>
+    {openActivity && (
+      <TripActivityDetailModal
+        activity={openActivity}
+        onClose={() => setOpenActivityId(null)}
+        onUpdate={onUpdateActivity}
+        onDelete={onDeleteActivity}
+        locked={locked}
+      />
+    )}
+    </>
   )
 }
