@@ -191,12 +191,17 @@ export default function App() {
       const weekDaysChunk = cells.slice(w * 7, w * 7 + 7)
       const weekEvents = filteredEvents.filter(ev => weekDaysChunk.some(d => eventOverlapsDay(ev, d)))
       const placed = assignWeekLanes(weekDaysChunk, weekEvents)
+      // Only reserve as many chip-height rows as this particular week
+      // actually uses (capped at MAX_MONTH_LANES) -- a light week with just
+      // one event, or none at all, shouldn't pay for two full rows of
+      // invisible placeholder chips every cell will never fill.
+      const laneCount = Math.min(MAX_MONTH_LANES, placed.reduce((max, p) => Math.max(max, p.lane + 1), 0))
       for (let i = 0; i < 7; i++) {
         const segments = placed
           .filter(p => p.lane < MAX_MONTH_LANES && p.startIdx <= i && p.endIdx >= i)
           .map(p => ({ ev: p.ev, lane: p.lane, isStart: p.startIdx === i, isEnd: p.endIdx === i }))
         const overflow = placed.filter(p => p.lane >= MAX_MONTH_LANES && p.startIdx <= i && p.endIdx >= i).length
-        perCell.push({ segments, overflow })
+        perCell.push({ segments, overflow, laneCount })
       }
     }
     return perCell
@@ -379,8 +384,8 @@ export default function App() {
               {cells.map((d, i) => {
                 const otherMonth = d.getMonth() !== viewMonth
                 const isToday = isSameDay(d, today)
-                const { segments, overflow } = monthLayout[i]
-                const lanes = Array.from({ length: MAX_MONTH_LANES }, (_, lane) => segments.find(s => s.lane === lane) || null)
+                const { segments, overflow, laneCount } = monthLayout[i]
+                const lanes = Array.from({ length: laneCount }, (_, lane) => segments.find(s => s.lane === lane) || null)
 
                 return (
                   <div
