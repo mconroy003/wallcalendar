@@ -57,6 +57,43 @@ function weekRangeLabel(days) {
   return `${startStr} – ${endStr}, ${end.getFullYear()}`
 }
 
+// How many stacked event rows a month cell shows before collapsing the
+// rest into "+N more" -- kept at 2 to match the density the grid's fixed
+// 6-row height was already tuned for.
+const MAX_MONTH_LANES = 2
+
+// Greedy interval packing (same idea as WeekView's layoutColumns, just one
+// axis: days within a single week-row instead of minutes within a day) so
+// a multi-day event gets the same lane on every day it touches -- that's
+// what makes it read as one continuous bar instead of separate per-day
+// chips that happen to be the same color.
+function assignWeekLanes(weekDays, events) {
+  const items = []
+  for (const ev of events) {
+    let startIdx = -1, endIdx = -1
+    for (let i = 0; i < 7; i++) {
+      if (eventOverlapsDay(ev, weekDays[i])) {
+        if (startIdx === -1) startIdx = i
+        endIdx = i
+      }
+    }
+    if (startIdx !== -1) items.push({ ev, startIdx, endIdx })
+  }
+  // Longest first, then earliest start -- keeps multi-day bars stably in
+  // the low lanes instead of shuffling based on fetch order.
+  items.sort((a, b) => (b.endIdx - b.startIdx) - (a.endIdx - a.startIdx) || a.startIdx - b.startIdx)
+
+  const laneEnds = []
+  const placed = []
+  for (const item of items) {
+    let lane = laneEnds.findIndex(end => end < item.startIdx)
+    if (lane === -1) { lane = laneEnds.length; laneEnds.push(item.endIdx) }
+    else laneEnds[lane] = item.endIdx
+    placed.push({ ...item, lane })
+  }
+  return placed
+}
+
 function buildMonthMatrix(year, month) {
   const firstOfMonth = new Date(year, month, 1)
   const startOffset = firstOfMonth.getDay()
@@ -143,6 +180,27 @@ export default function App() {
     if (!filterPerson) return events
     return events.filter(e => !e.person_id || e.person_id === filterPerson)
   }, [events, filterPerson])
+
+  // Per-cell rendering plan for the month grid: which event occupies which
+  // lane on this day (so a multi-day event's chips line up into one bar
+  // across the cells it spans), and how many more didn't fit. Computed one
+  // week-row (7 cells) at a time since lanes are only shared within a row.
+  const monthLayout = useMemo(() => {
+    const perCell = []
+    for (let w = 0; w < cells.length / 7; w++) {
+      const weekDaysChunk = cells.slice(w * 7, w * 7 + 7)
+      const weekEvents = filteredEvents.filter(ev => weekDaysChunk.some(d => eventOverlapsDay(ev, d)))
+      const placed = assignWeekLanes(weekDaysChunk, weekEvents)
+      for (let i = 0; i < 7; i++) {
+        const segments = placed
+          .filter(p => p.lane < MAX_MONTH_LANES && p.startIdx <= i && p.endIdx >= i)
+          .map(p => ({ ev: p.ev, lane: p.lane, isStart: p.startIdx === i, isEnd: p.endIdx === i }))
+        const overflow = placed.filter(p => p.lane >= MAX_MONTH_LANES && p.startIdx <= i && p.endIdx >= i).length
+        perCell.push({ segments, overflow })
+      }
+    }
+    return perCell
+  }, [cells, filteredEvents])
 
   function goToMonth(delta) {
     let m = viewMonth + delta, y = viewYear
@@ -319,12 +377,10 @@ export default function App() {
             </div>
             <div className="grid">
               {cells.map((d, i) => {
-                const key = dateKey(d)
-                const dayEvents = filteredEvents.filter(e => eventOverlapsDay(e, d))
                 const otherMonth = d.getMonth() !== viewMonth
                 const isToday = isSameDay(d, today)
-                const visible = dayEvents.slice(0, 2)
-                const overflow = dayEvents.length - visible.length
+                const { segments, overflow } = monthLayout[i]
+                const lanes = Array.from({ length: MAX_MONTH_LANES }, (_, lane) => segments.find(s => s.lane === lane) || null)
 
                 return (
                   <div
@@ -333,19 +389,31 @@ export default function App() {
                     onClick={() => openAdd(d)}
                   >
                     <div className="day-number">{d.getDate()}</div>
-                    {visible.map(ev => {
-                      const color = personColor(people, ev.person_id)
+                    {lanes.map((seg, lane) => {
+                      if (!seg) {
+                        return <div key={`empty-${lane}`} className="event-chip" style={{ visibility: 'hidden' }} aria-hidden="true">&nbsp;</div>
+                      }
+                      const color = personColor(people, seg.ev.person_id)
+                      const style = {
+                        background: `color-mix(in srgb, ${color} 18%, var(--panel))`,
+                        borderLeftColor: seg.isStart ? color : 'transparent',
+                      }
+                      // A multi-day event's chip is rendered once per day cell it
+                      // touches -- bleeding the background into the cell's own
+                      // padding (and squaring off the connecting corners) on
+                      // every side that isn't the event's actual start/end is
+                      // what makes those separate chips read as one continuous
+                      // bar instead of individual per-day pills.
+                      if (!seg.isStart) { style.marginLeft = -8; style.borderTopLeftRadius = 0; style.borderBottomLeftRadius = 0 }
+                      if (!seg.isEnd) { style.marginRight = -8; style.borderTopRightRadius = 0; style.borderBottomRightRadius = 0 }
                       return (
                         <div
-                          key={ev.id}
+                          key={seg.ev.id}
                           className="event-chip"
-                          style={{
-                            background: `color-mix(in srgb, ${color} 18%, var(--panel))`,
-                            borderLeftColor: color,
-                          }}
-                          onClick={(e) => openEvent(ev, e)}
+                          style={style}
+                          onClick={(e) => openEvent(seg.ev, e)}
                         >
-                          {ev.title}
+                          {seg.isStart ? seg.ev.title : ' '}
                         </div>
                       )
                     })}
