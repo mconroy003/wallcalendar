@@ -58,9 +58,13 @@ function weekRangeLabel(days) {
 }
 
 // How many stacked event rows a month cell shows before collapsing the
-// rest into "+N more" -- kept at 2 to match the density the grid's fixed
-// 6-row height was already tuned for.
-const MAX_MONTH_LANES = 2
+// rest into "+N more". Measured directly against the kiosk's actual cell
+// height: day-number (24px) plus one full chip (20px) plus the gaps
+// between them is already ~47 of the ~54px a cell has to work with once
+// its own padding is subtracted -- a second real chip doesn't fit without
+// getting clipped by the cell's overflow:hidden, so this stays at 1 and
+// anything beyond that goes to "+N more" instead of a half-cut-off chip.
+const MAX_MONTH_LANES = 1
 
 // Greedy interval packing (same idea as WeekView's layoutColumns, just one
 // axis: days within a single week-row instead of minutes within a day) so
@@ -79,9 +83,17 @@ function assignWeekLanes(weekDays, events) {
     }
     if (startIdx !== -1) items.push({ ev, startIdx, endIdx })
   }
-  // Longest first, then earliest start -- keeps multi-day bars stably in
-  // the low lanes instead of shuffling based on fetch order.
-  items.sort((a, b) => (b.endIdx - b.startIdx) - (a.endIdx - a.startIdx) || a.startIdx - b.startIdx)
+  // Earliest start first -- this greedy lane-packing only reuses a lane
+  // once its current occupant's end is behind the new item's start, which
+  // only means anything if items are processed in chronological order.
+  // Sorting by duration first (as this used to) could process a later,
+  // longer event before an earlier, shorter one that doesn't even overlap
+  // it, permanently "reserving" a low lane from the start of the week and
+  // pushing the earlier event into a higher lane for no reason -- e.g. a
+  // Tuesday one-day event bumped down because a Thursday three-day trip
+  // happened to be looked at first. Longest-first only matters as a
+  // tiebreak when two events start the same day.
+  items.sort((a, b) => a.startIdx - b.startIdx || (b.endIdx - b.startIdx) - (a.endIdx - a.startIdx))
 
   const laneEnds = []
   const placed = []
