@@ -2,6 +2,10 @@ import { useState, useEffect, useRef } from 'react'
 import DatePicker from './DatePicker'
 import TimePicker from './TimePicker'
 import { useDragScroll } from '../hooks/useDragScroll'
+import { parseRecurrenceRule } from '../lib/recurrence'
+
+const REPEAT_DAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
+const REPEAT_UNIT_WORDS = { DAILY: 'day(s)', WEEKLY: 'week(s)', MONTHLY: 'month(s)', YEARLY: 'year(s)' }
 
 function to12Hour(date) {
   let h = date.getHours() % 12
@@ -67,6 +71,40 @@ export default function EventEditor({ event, day, people, readOnly, onCancel, on
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const scrollRef = useDragScroll('y')
 
+  // Recurrence: only relevant for events that can never carry a source_id
+  // (see useCalendarData.js addEvent/updateEvent) -- a synced event's
+  // Repeat section stays hidden entirely, same restriction as readOnly.
+  const canSetRecurrence = !readOnly && (!event || !event.source_id)
+  // True for any event that's part of a series -- a virtual occurrence, a
+  // per-occurrence override, or the master itself -- and therefore needs
+  // the this/future/all scope prompt instead of saving/deleting outright.
+  const partOfSeries = Boolean(event?.recurrence_master_id || event?.recurrence_rule || event?.recurrence_id)
+  const initialRule = parseRecurrenceRule(event?.recurrence_rule)
+  const [repeatFreq, setRepeatFreq] = useState(initialRule?.freq || 'NONE')
+  const [repeatInterval, setRepeatInterval] = useState(initialRule?.interval || 1)
+  const [repeatByDay, setRepeatByDay] = useState(initialRule?.byDay || [initialStart.getDay()])
+  const [repeatEndMode, setRepeatEndMode] = useState(initialRule?.until ? 'on' : initialRule?.count ? 'after' : 'never')
+  const [repeatUntil, setRepeatUntil] = useState(initialRule?.until || initialStart)
+  const [repeatCount, setRepeatCount] = useState(initialRule?.count || 13)
+  // Save/delete on a series event needs a this/future/all choice before it
+  // can go through -- mirrors the existing confirmingDelete two-step below,
+  // just with three destinations instead of one.
+  const [scopeStep, setScopeStep] = useState(null) // null | 'save' | 'delete'
+  const [pendingPayload, setPendingPayload] = useState(null)
+
+  function toggleByDay(dayIdx) {
+    setRepeatByDay(prev => {
+      if (prev.includes(dayIdx)) return prev.length > 1 ? prev.filter(d => d !== dayIdx) : prev
+      return [...prev, dayIdx].sort((a, b) => a - b)
+    })
+  }
+
+  function chooseScope(scope) {
+    if (scopeStep === 'delete') onDelete(event, scope)
+    else onSave(pendingPayload, scope)
+    setScopeStep(null)
+  }
+
   // If "Add event" gets tapped before `people` has finished its first load
   // (e.g. right after the kiosk reloads), the default above falls back to
   // null -- Family -- and never catches up once people actually arrives,
@@ -113,15 +151,38 @@ export default function EventEditor({ event, day, people, readOnly, onCancel, on
       end.setTime(e.getTime())
     }
 
-    onSave({
+    // `undefined` (canSetRecurrence false, i.e. a synced event) means
+    // "don't touch recurrence_rule at all" -- distinct from `null`, which
+    // explicitly clears it. See useCalendarData.js's recurrenceRulePatch.
+    const recurrence = !canSetRecurrence ? undefined
+      : repeatFreq === 'NONE' ? null
+      : {
+          freq: repeatFreq,
+          interval: Math.max(1, repeatInterval || 1),
+          byDay: repeatFreq === 'WEEKLY' ? repeatByDay : null,
+          until: repeatEndMode === 'on' ? repeatUntil : null,
+          count: repeatEndMode === 'after' ? repeatCount : null,
+        }
+
+    const payload = {
       id: event?.id,
+      recurrence_master_id: event?.recurrence_master_id ?? null,
+      recurrence_original_start: event?.recurrence_original_start ?? null,
       title: title.trim(),
       location: location.trim() || null,
       start_time: start.toISOString(),
       end_time: end.toISOString(),
       all_day: allDay,
       person_id: personId,
-    })
+      recurrence,
+    }
+
+    if (partOfSeries) {
+      setPendingPayload(payload)
+      setScopeStep('save')
+    } else {
+      onSave(payload, 'all')
+    }
   }
 
   const heading = editing
@@ -179,6 +240,76 @@ export default function EventEditor({ event, day, people, readOnly, onCancel, on
             )}
           </div>
 
+          {canSetRecurrence && (
+            <>
+              <label className="field-label" htmlFor="ev-repeat">Repeat</label>
+              <select
+                id="ev-repeat" className="field"
+                value={repeatFreq} onChange={e => setRepeatFreq(e.target.value)}
+              >
+                <option value="NONE">Does not repeat</option>
+                <option value="DAILY">Daily</option>
+                <option value="WEEKLY">Weekly</option>
+                <option value="MONTHLY">Monthly</option>
+                <option value="YEARLY">Yearly</option>
+              </select>
+
+              {repeatFreq !== 'NONE' && (
+                <>
+                  <div className="time-row">
+                    <div style={{ flex: 1 }}>
+                      <label className="field-label" htmlFor="ev-repeat-interval">Every</label>
+                      <input
+                        id="ev-repeat-interval" className="field" type="number" min="1" max="365"
+                        value={repeatInterval}
+                        onChange={e => setRepeatInterval(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                      />
+                    </div>
+                    <div style={{ flex: 2, display: 'flex', alignItems: 'center', paddingTop: 26 }}>
+                      <span>{REPEAT_UNIT_WORDS[repeatFreq]}</span>
+                    </div>
+                  </div>
+
+                  {repeatFreq === 'WEEKLY' && (
+                    <div className="who-row">
+                      {REPEAT_DAY_LABELS.map((label, i) => (
+                        <button
+                          type="button" key={i}
+                          className={`who-chip ${repeatByDay.includes(i) ? 'selected' : ''}`}
+                          onClick={() => toggleByDay(i)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <label className="field-label">Ends</label>
+                  <div className="who-row">
+                    <button type="button" className={`who-chip ${repeatEndMode === 'never' ? 'selected' : ''}`} onClick={() => setRepeatEndMode('never')}>Never</button>
+                    <button type="button" className={`who-chip ${repeatEndMode === 'on' ? 'selected' : ''}`} onClick={() => setRepeatEndMode('on')}>On date</button>
+                    <button type="button" className={`who-chip ${repeatEndMode === 'after' ? 'selected' : ''}`} onClick={() => setRepeatEndMode('after')}>After</button>
+                  </div>
+                  {repeatEndMode === 'on' && (
+                    <div style={{ marginBottom: 16 }}>
+                      <DatePicker value={repeatUntil} onChange={setRepeatUntil} />
+                    </div>
+                  )}
+                  {repeatEndMode === 'after' && (
+                    <div className="time-row" style={{ alignItems: 'center', marginBottom: 16 }}>
+                      <input
+                        className="field" style={{ marginBottom: 0 }} type="number" min="1" max="999"
+                        value={repeatCount}
+                        onChange={e => setRepeatCount(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                      />
+                      <span>occurrences</span>
+                    </div>
+                  )}
+                </>
+              )}
+            </>
+          )}
+
           <label className="field-label" htmlFor="ev-location">Location (optional)</label>
           <input
             id="ev-location" className="field" autoComplete="off"
@@ -212,18 +343,28 @@ export default function EventEditor({ event, day, people, readOnly, onCancel, on
           )}
         </div>
 
-        {confirmingDelete ? (
+        {scopeStep ? (
+          <div className="modal-actions scope-actions">
+            <span className="field-label" style={{ marginRight: 'auto', marginBottom: 0 }}>
+              {scopeStep === 'delete' ? 'Delete which events?' : 'Save changes to which events?'}
+            </span>
+            <button className="btn" onClick={() => setScopeStep(null)}>Cancel</button>
+            <button className="btn" onClick={() => chooseScope('this')}>This event</button>
+            <button className="btn" onClick={() => chooseScope('future')}>This &amp; following</button>
+            <button className={`btn ${scopeStep === 'delete' ? 'danger-solid' : 'primary'}`} onClick={() => chooseScope('all')}>All events</button>
+          </div>
+        ) : confirmingDelete ? (
           <div className="modal-actions">
             <span className="field-label" style={{ marginRight: 'auto', marginBottom: 0 }}>
               Delete this event everywhere?
             </span>
             <button className="btn" onClick={() => setConfirmingDelete(false)}>Keep it</button>
-            <button className="btn danger-solid" onClick={() => onDelete(event)}>Delete</button>
+            <button className="btn danger-solid" onClick={() => onDelete(event, 'all')}>Delete</button>
           </div>
         ) : (
           <div className="modal-actions">
             {editing && !readOnly && (
-              <button className="btn danger" onClick={() => setConfirmingDelete(true)}>Delete</button>
+              <button className="btn danger" onClick={() => partOfSeries ? setScopeStep('delete') : setConfirmingDelete(true)}>Delete</button>
             )}
             <button className="btn" onClick={onCancel}>{readOnly ? 'Close' : 'Cancel'}</button>
             {!readOnly && (

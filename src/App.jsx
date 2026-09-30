@@ -280,17 +280,17 @@ export default function App() {
     return source ? !source.writable : false
   }
 
-  async function handleSave(payload) {
+  async function handleSave(payload, scope = 'all') {
     if (payload.id) {
-      await updateEvent(payload)
+      await updateEvent(payload, scope)
     } else {
       await addEvent(payload)
     }
     closeEditor()
   }
 
-  async function handleDelete(event) {
-    await deleteEvent(event)
+  async function handleDelete(event, scope = 'all') {
+    await deleteEvent(event, scope)
     closeEditor()
   }
 

@@ -1094,6 +1094,12 @@ select.field {
   color: #fff;
 }
 
+/* Four buttons (Cancel/This/Future/All) don't fit the 420px modal on one
+   row -- let them wrap instead of overflowing. */
+.scope-actions {
+  flex-wrap: wrap;
+}
+
 .field:disabled {
   opacity: 0.6;
 }
