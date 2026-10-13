@@ -234,19 +234,29 @@ export function useCalendarData() {
     loadAll()
     if (demoMode) return
 
+    // Every Realtime change triggers a full reload of the household, and
+    // changes arrive in bursts (a sync run touching several events, a
+    // recipe insert plus its ingredients) -- collapse each burst into one
+    // reload instead of one per row.
+    let reloadTimer = null
+    const scheduleReload = () => {
+      clearTimeout(reloadTimer)
+      reloadTimer = setTimeout(() => loadAll(), 1500)
+    }
+
     const channel = supabase
       .channel('household-changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'events', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'task_completions' }, loadAll)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'list_items' }, loadAll)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'recipes', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'recipe_ingredients' }, loadAll)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'meal_plan', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'house_projects', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'stores', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'trips', filter: `household_id=eq.${HOUSEHOLD_ID}` }, loadAll)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_activities' }, loadAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'events', filter: `household_id=eq.${HOUSEHOLD_ID}` }, scheduleReload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks', filter: `household_id=eq.${HOUSEHOLD_ID}` }, scheduleReload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'task_completions' }, scheduleReload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'list_items' }, scheduleReload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'recipes', filter: `household_id=eq.${HOUSEHOLD_ID}` }, scheduleReload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'recipe_ingredients' }, scheduleReload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'meal_plan', filter: `household_id=eq.${HOUSEHOLD_ID}` }, scheduleReload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'house_projects', filter: `household_id=eq.${HOUSEHOLD_ID}` }, scheduleReload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'stores', filter: `household_id=eq.${HOUSEHOLD_ID}` }, scheduleReload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trips', filter: `household_id=eq.${HOUSEHOLD_ID}` }, scheduleReload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_activities' }, scheduleReload)
       .subscribe()
 
     // Belt-and-suspenders on top of Realtime, for the case this kiosk cares
@@ -262,6 +272,7 @@ export function useCalendarData() {
     const poll = setInterval(loadAll, 5 * 60 * 1000)
 
     return () => {
+      clearTimeout(reloadTimer)
       supabase.removeChannel(channel)
       window.removeEventListener('online', onOnline)
       clearInterval(poll)

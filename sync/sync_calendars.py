@@ -35,7 +35,7 @@ from supabase import create_client
 import icalendar
 import recurring_ical_events
 
-from icloud_sync import sync_icloud_sources
+from icloud_sync import sync_icloud_sources, row_unchanged
 
 load_dotenv()
 
@@ -56,21 +56,31 @@ supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 def upsert_event(source_id, person_id, external_uid, title, location, notes,
                   start_time, end_time, all_day):
-    supabase.table("events").upsert(
-        {
-            "household_id": HOUSEHOLD_ID,
-            "source_id": source_id,
-            "person_id": person_id,
-            "external_uid": external_uid,
-            "title": title or "(untitled event)",
-            "location": location,
-            "notes": notes,
-            "start_time": start_time.isoformat(),
-            "end_time": end_time.isoformat() if end_time else None,
-            "all_day": all_day,
-        },
-        on_conflict="source_id,external_uid",
-    ).execute()
+    row = {
+        "household_id": HOUSEHOLD_ID,
+        "source_id": source_id,
+        "person_id": person_id,
+        "external_uid": external_uid,
+        "title": title or "(untitled event)",
+        "location": location,
+        "notes": notes,
+        "start_time": start_time.isoformat(),
+        "end_time": end_time.isoformat() if end_time else None,
+        "all_day": all_day,
+    }
+    # Skip identical rewrites -- see row_unchanged in icloud_sync.py.
+    existing = (
+        supabase.table("events")
+        .select("*")
+        .eq("source_id", source_id)
+        .eq("external_uid", external_uid)
+        .limit(1)
+        .execute()
+        .data
+    )
+    if existing and row_unchanged(existing[0], row):
+        return
+    supabase.table("events").upsert(row, on_conflict="source_id,external_uid").execute()
 
 
 def sync_ics_source(source):

@@ -174,6 +174,30 @@ def _from_ical(vevent, source, household_id):
     }
 
 
+_TIME_FIELDS = ("start_time", "end_time")
+
+
+def _same_value(field, a, b):
+    if a in (None, "") and b in (None, ""):
+        return True
+    if field in _TIME_FIELDS and a and b:
+        # Postgres hands timestamptz back normalized to UTC while ours are in
+        # local time, so compare instants rather than strings.
+        parse = lambda v: datetime.fromisoformat(v.replace("Z", "+00:00"))
+        return parse(a) == parse(b)
+    return a == b
+
+
+def row_unchanged(existing, row):
+    """True if writing `row` over `existing` wouldn't change anything.
+
+    Every write to `events` fans out over Realtime to every open client, each
+    of which reloads the whole household's data -- so with sync running every
+    30s, rewriting identical rows is what blew through the Supabase egress
+    quota. Only write when something actually changed."""
+    return all(_same_value(k, existing.get(k), v) for k, v in row.items())
+
+
 def push_pending(supabase, household_id, source):
     """Send locally-made changes up to iCloud. Returns a count of what moved."""
     calendar = _calendar(source)
@@ -249,41 +273,52 @@ def pull_remote(supabase, household_id, source):
     # in its sync feed -- so detecting a deletion means noticing its UID has
     # dropped out of this result set entirely, not reacting to any single
     # item in it.
-    seen_uids = set()
+    # One read of everything we already have for this source, instead of a
+    # lookup per event.
+    existing_by_uid = {
+        r["external_uid"]: r
+        for r in (
+            supabase.table("events")
+            .select("*")
+            .eq("source_id", source["id"])
+            .execute()
+            .data
+        )
+        if r.get("external_uid")
+    }
 
+    # With expand=True a recurring event comes back as one VEVENT per
+    # occurrence, all sharing a UID -- collapse to one row per UID (last one
+    # wins, as it always has) so a series doesn't get written once per
+    # occurrence and look "changed" on every run.
+    remote_rows = {}
     for caldav_event in results:
         for vevent in caldav_event.icalendar_instance.walk("VEVENT"):
             row = _from_ical(vevent, source, household_id)
-            if not row:
-                continue
-            seen_uids.add(row["external_uid"])
+            if row:
+                remote_rows[row["external_uid"]] = row
+    seen_uids = set(remote_rows)
 
-            # Don't clobber a local edit that hasn't been pushed yet -- same
-            # rule as google_sync.py's pull_remote.
-            existing_rows = (
-                supabase.table("events")
-                .select("id, sync_state")
-                .eq("source_id", source["id"])
-                .eq("external_uid", row["external_uid"])
-                .limit(1)
-                .execute()
-                .data
-            )
-            existing = existing_rows[0] if existing_rows else None
-            if existing and existing["sync_state"] != "synced":
-                continue
+    for uid, row in remote_rows.items():
+        existing = existing_by_uid.get(uid)
+        # Don't clobber a local edit that hasn't been pushed yet -- same
+        # rule as google_sync.py's pull_remote.
+        if existing and existing["sync_state"] != "synced":
+            continue
 
-            # person_id is deliberately absent from `row` and only ever set
-            # here on first insert, defaulting to the source's assigned
-            # person -- see the identical note in google_sync.py. CalDAV has
-            # no concept of "which household member", so an update must
-            # never touch it, or every pull would stomp a person
-            # reassignment made in the app back to this source's default.
-            if existing:
-                supabase.table("events").update(row).eq("id", existing["id"]).execute()
-            else:
-                supabase.table("events").insert({**row, "person_id": source.get("person_id")}).execute()
-            pulled += 1
+        # person_id is deliberately absent from `row` and only ever set
+        # here on first insert, defaulting to the source's assigned
+        # person -- see the identical note in google_sync.py. CalDAV has
+        # no concept of "which household member", so an update must
+        # never touch it, or every pull would stomp a person
+        # reassignment made in the app back to this source's default.
+        if existing:
+            if row_unchanged(existing, row):
+                continue
+            supabase.table("events").update(row).eq("id", existing["id"]).execute()
+        else:
+            supabase.table("events").insert({**row, "person_id": source.get("person_id")}).execute()
+        pulled += 1
 
     # Anything already synced from this source that didn't show up above was
     # deleted on Apple's side -- remove our copy. sync_state == 'synced' is
@@ -291,16 +326,8 @@ def pull_remote(supabase, household_id, source):
     # the other direction: a pending_* row is deliberately left alone (local
     # wins until it's pushed), so this can't clobber an in-flight local edit
     # or delete.
-    synced_rows = (
-        supabase.table("events")
-        .select("id, external_uid")
-        .eq("source_id", source["id"])
-        .eq("sync_state", "synced")
-        .execute()
-        .data
-    )
-    for row in synced_rows:
-        if row["external_uid"] and row["external_uid"] not in seen_uids:
+    for row in existing_by_uid.values():
+        if row["sync_state"] == "synced" and row["external_uid"] not in seen_uids:
             supabase.table("events").delete().eq("id", row["id"]).execute()
 
     supabase.table("calendar_sources").update({
