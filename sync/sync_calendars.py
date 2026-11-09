@@ -177,7 +177,9 @@ def sync_email_inbox():
             .data[0]
         )
 
-    imap = imaplib.IMAP4_SSL(IMAP_HOST)
+    # Without a timeout a half-dead connection blocks forever, and since the
+    # service is oneshot the 30s timer never fires another run.
+    imap = imaplib.IMAP4_SSL(IMAP_HOST, timeout=30)
     imap.login(IMAP_USER, IMAP_PASSWORD)
     imap.select("INBOX")
 

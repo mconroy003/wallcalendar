@@ -129,6 +129,9 @@ Type=oneshot
 User=${RUN_USER}
 WorkingDirectory=${PROJECT_DIR}/sync
 ExecStart=${PROJECT_DIR}/sync/.venv/bin/python sync_calendars.py
+# A hung network call would otherwise leave this oneshot "activating"
+# forever, and the timer never starts another run while it is.
+TimeoutStartSec=300
 EOF
 
 sudo tee /etc/systemd/system/wall-calendar-sync.timer > /dev/null <<'EOF'
