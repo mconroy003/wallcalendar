@@ -367,9 +367,8 @@ the two in sync by hand if the categorization rules change.
 - The parental PIN uses a plain SHA-256 hash. That's deterrence for kids, not
   real security -- a 4-digit space brute-forces instantly for anyone with
   database access. Fine for its actual job.
-- Recurring events are expanded by the sync job into a fixed window (30 days
-  back, 365 forward). Events beyond that window won't appear until a later
-  sync run catches up.
+- The iCloud sync only looks at a fixed window (30 days back, 365 forward).
+  Events beyond that window won't appear until a later sync run catches up.
 - Changes you make here take up to one sync cycle (default 30s) to reach
   iCloud. The wall display and your phone PWA update instantly via Realtime;
   it's only the iCloud round-trip that lags.
@@ -377,9 +376,13 @@ the two in sync by hand if the categorization rules change.
   If you edit the same event on the wall and in Apple Calendar within the
   same sync cycle, the wall's version wins. Fine for a family calendar, not
   something to build a shared work calendar on.
-- Recurring events are expanded into individual occurrences, so editing one
-  edits just that occurrence, not the series. Edit the series in Apple
-  Calendar.
+- Repeating events sync both ways as real series (one, this & following, or
+  all), but only for rules the wall's Repeat picker can express: every N
+  days/weeks (on chosen weekdays)/months/years, optionally until a date or
+  for N times. A series made in Apple Calendar with anything fancier (e.g.
+  "second Tuesday of the month") shows on the wall as individual
+  occurrences instead: editing or deleting one changes just that date on
+  Apple's side, and the series as a whole has to be edited in Apple Calendar.
 - The share panel lists members by user id rather than email, since emails
   live in `auth.users` which the frontend can't read directly.
 - The iOS build number does not auto-increment. Forgetting to bump

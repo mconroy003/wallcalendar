@@ -71,10 +71,13 @@ export default function EventEditor({ event, day, people, readOnly, onCancel, on
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const scrollRef = useDragScroll('y')
 
-  // Recurrence: only relevant for events that can never carry a source_id
-  // (see useCalendarData.js addEvent/updateEvent) -- a synced event's
-  // Repeat section stays hidden entirely, same restriction as readOnly.
-  const canSetRecurrence = !readOnly && (!event || !event.source_id)
+  // Recurrence: editable on anything we can write, synced or not --
+  // icloud_sync.py pushes a series as a real repeating event. The one
+  // exception is a single occurrence of an Apple series whose rule the app
+  // can't represent (pulled as one row per occurrence, external_uid
+  // "<UID>::<occurrence>"): it stands for one date, not a series.
+  const isForeignOccurrence = Boolean(event?.external_uid?.includes('::'))
+  const canSetRecurrence = !readOnly && !isForeignOccurrence
   // True for any event that's part of a series -- a virtual occurrence, a
   // per-occurrence override, or the master itself -- and therefore needs
   // the this/future/all scope prompt instead of saving/deleting outright.

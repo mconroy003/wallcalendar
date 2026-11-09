@@ -285,11 +285,10 @@ export function useCalendarData() {
   const writableSource = sources.find(s => s.writable) || null
 
   const addEvent = useCallback(async (input) => {
-    // Recurring events are local-only, forever -- never assigned to the
-    // writable Google source. push_pending (icloud_sync.py/google_sync.py)
-    // pushes each pending row as one standalone VEVENT with no RRULE
-    // support, so a recurring master (or worse, a per-occurrence override)
-    // carrying a source_id would push as a duplicate real-calendar event.
+    // A recurring master syncs like any other event: icloud_sync.py pushes
+    // it as one series (RRULE), folding its exception rows in as EXDATEs /
+    // overrides. Exception rows themselves never get a source_id -- they
+    // only ever travel as part of their master (see markSeriesDirty).
     const recurrenceRule = input.recurrence ? formatRecurrenceRule(input.recurrence) : null
     if (demoMode) {
       setRawEvents(prev => [...prev, {
@@ -301,11 +300,47 @@ export function useCalendarData() {
       household_id: HOUSEHOLD_ID,
       ...eventFieldsFromInput(input),
       recurrence_rule: recurrenceRule,
-      source_id: recurrenceRule ? null : (writableSource?.id ?? null),
-      sync_state: recurrenceRule ? 'local' : (writableSource ? 'pending_create' : 'local'),
+      source_id: writableSource?.id ?? null,
+      sync_state: writableSource ? 'pending_create' : 'local',
     })
     await loadAll()
   }, [demoMode, writableSource, loadAll])
+
+  // The sync_state an edit to row `id` should leave it in: one still waiting
+  // on its first push stays pending_create (otherwise we'd try to update
+  // something the calendar has never heard of), a local-only one stays
+  // local, anything else needs pushing again.
+  async function editedSyncState(id) {
+    const { data } = await supabase.from('events').select('sync_state').eq('id', id).maybeSingle()
+    const state = data?.sync_state
+    if (state === 'pending_create' || state === 'pending_delete') return state
+    if (!state || state === 'local') return 'local'
+    return 'pending_update'
+  }
+
+  // An exception row changing means its master's series has to be pushed
+  // again as a whole. Called *before* touching the exception, so the sync
+  // job's pull (which reconciles a synced master's exceptions against
+  // Apple's copy) can never see the new exception while the master still
+  // reads as synced, and delete it as stale.
+  async function markSeriesDirty(masterId) {
+    if (await editedSyncState(masterId) === 'pending_update') {
+      await supabase.from('events').update({ sync_state: 'pending_update' }).eq('id', masterId)
+    }
+  }
+
+  // Delete a plain event or a whole series: rows the calendar has never
+  // seen go immediately (cascade takes a master's exceptions); anything
+  // synced becomes a pending_delete tombstone for the sync job to push.
+  async function removeEventRow(id) {
+    const { data } = await supabase.from('events').select('sync_state').eq('id', id).maybeSingle()
+    if (!data) return
+    if (data.sync_state === 'local' || data.sync_state === 'pending_create') {
+      await supabase.from('events').delete().eq('id', id)
+    } else {
+      await supabase.from('events').update({ sync_state: 'pending_delete' }).eq('id', id)
+    }
+  }
 
   // recurrence_rule only changes when the caller explicitly touched the
   // Repeat picker -- `input.recurrence` is `undefined` when the editor hid
@@ -369,24 +404,22 @@ export function useCalendarData() {
 
     if (!masterId || scope === 'all') {
       const targetId = masterId || input.id
-      const { data: current } = await supabase.from('events').select('sync_state').eq('id', targetId).maybeSingle()
       const rulePatch = recurrenceRulePatch(input)
-      // An event still waiting on its first push stays pending_create,
-      // otherwise we'd try to update something Google has never heard of.
-      const nextState = current?.sync_state === 'pending_create'
-        ? 'pending_create'
-        : (current?.sync_state === 'local' ? 'local' : 'pending_update')
       await supabase.from('events').update({
         ...fields,
         ...rulePatch,
-        sync_state: rulePatch.recurrence_rule ? 'local' : nextState,
-        ...(rulePatch.recurrence_rule ? { source_id: null } : {}),
+        sync_state: await editedSyncState(targetId),
       }).eq('id', targetId)
+      if (masterId && rulePatch.recurrence_rule === null) {
+        // Repeat turned off: the per-occurrence exceptions no longer apply.
+        await supabase.from('events').delete().eq('recurrence_id', targetId)
+      }
       await loadAll()
       return
     }
 
     if (scope === 'this') {
+      await markSeriesDirty(masterId)
       if (input.is_virtual) {
         await supabase.from('events').insert({
           household_id: HOUSEHOLD_ID,
@@ -410,16 +443,29 @@ export function useCalendarData() {
     const originalStart = new Date(input.recurrence_original_start)
 
     if (!master || !masterRule || isFirstOccurrence(masterRule, seriesStart, originalStart)) {
-      if (master) await supabase.from('events').update({ ...fields, ...recurrenceRulePatch(input) }).eq('id', masterId)
+      if (master) {
+        const rulePatch = recurrenceRulePatch(input)
+        await supabase.from('events').update({
+          ...fields, ...rulePatch, sync_state: await editedSyncState(masterId),
+        }).eq('id', masterId)
+        if (rulePatch.recurrence_rule === null) {
+          await supabase.from('events').delete().eq('recurrence_id', masterId)
+        }
+      }
       await loadAll()
       return
     }
 
     const truncated = truncateRuleBefore(masterRule, seriesStart, originalStart)
     const remainder = input.recurrence ? formatRecurrenceRule(input.recurrence) : remainderRule(masterRule, seriesStart, originalStart)
-    await supabase.from('events').update({ recurrence_rule: truncated }).eq('id', masterId)
+    await supabase.from('events').update({
+      recurrence_rule: truncated, sync_state: await editedSyncState(masterId),
+    }).eq('id', masterId)
+    // The split-off remainder is a brand-new series on the same calendar.
     const { data: newMaster } = await supabase.from('events').insert({
-      household_id: HOUSEHOLD_ID, ...fields, recurrence_rule: remainder, source_id: null, sync_state: 'local',
+      household_id: HOUSEHOLD_ID, ...fields, recurrence_rule: remainder,
+      source_id: master.source_id ?? null,
+      sync_state: master.source_id ? 'pending_create' : 'local',
     }).select().single()
     if (newMaster) {
       await supabase.from('events').update({ recurrence_id: newMaster.id })
@@ -466,22 +512,16 @@ export function useCalendarData() {
     }
 
     if (!masterId || scope === 'all') {
-      const targetId = masterId || event.id
-      // Recurring rows are always local (never assigned an external
-      // source), so a series delete is always a hard delete -- cascade
-      // (recurrence_id references events on delete cascade) cleans up
-      // exceptions for free. Non-recurring events keep the existing
-      // local/pending_create-hard-delete-vs-tombstone split.
-      if (masterId || event.sync_state === 'local' || event.sync_state === 'pending_create') {
-        await supabase.from('events').delete().eq('id', targetId)
-      } else {
-        await supabase.from('events').update({ sync_state: 'pending_delete' }).eq('id', targetId)
-      }
+      // Looked up fresh rather than read off `event`: for a series, the
+      // tapped occurrence may be an exception row whose own sync_state
+      // says nothing about the master's.
+      await removeEventRow(masterId || event.id)
       await loadAll()
       return
     }
 
     if (scope === 'this') {
+      await markSeriesDirty(masterId)
       if (event.is_virtual) {
         await supabase.from('events').insert({
           household_id: HOUSEHOLD_ID,
@@ -508,13 +548,15 @@ export function useCalendarData() {
     const originalStart = new Date(event.recurrence_original_start)
 
     if (!master || !masterRule || isFirstOccurrence(masterRule, seriesStart, originalStart)) {
-      if (master) await supabase.from('events').delete().eq('id', masterId)
+      if (master) await removeEventRow(masterId)
       await loadAll()
       return
     }
 
     const truncated = truncateRuleBefore(masterRule, seriesStart, originalStart)
-    await supabase.from('events').update({ recurrence_rule: truncated }).eq('id', masterId)
+    await supabase.from('events').update({
+      recurrence_rule: truncated, sync_state: await editedSyncState(masterId),
+    }).eq('id', masterId)
     await supabase.from('events').delete()
       .eq('recurrence_id', masterId)
       .gte('recurrence_original_start', originalStart.toISOString())
