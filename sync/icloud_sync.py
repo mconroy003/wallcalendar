@@ -1,9 +1,8 @@
 """
 Two-way Apple/iCloud Calendar sync via CalDAV.
 
-Mirrors google_sync.py's push-then-pull structure and conflict policy
-(local wins, because push runs first): push locally-made changes up before
-pulling anything down, so a fresh edit never loses to a stale remote copy.
+Local wins, because push runs first: locally-made changes go up before
+anything is pulled down, so a fresh edit never loses to a stale remote copy.
 
 Push:
   pending_create  -> create a VEVENT, store the UID, mark synced
@@ -47,7 +46,7 @@ WINDOW_FUTURE_DAYS = 365
 
 
 def _local_tz():
-    """Same reasoning as google_sync.py's _local_tz: iCalendar all-day DATE
+    """The household's local timezone. iCalendar all-day DATE
     values have no timezone of their own, so they only round-trip to the
     right day if anchored to the household's actual local time."""
     try:
@@ -104,8 +103,8 @@ def _to_ical(event):
         end_raw = event.get("end_time")
         end = datetime.fromisoformat(end_raw.replace("Z", "+00:00")).astimezone(tz) if end_raw else start
         # iCalendar all-day DTEND is exclusive (the day after the actual
-        # last day), same convention Google uses -- shift forward by one to
-        # translate from our own inclusive last-day storage.
+        # last day) -- shift forward by one to translate from our own
+        # inclusive last-day storage.
         end_date = max(end.date(), start.date()) + timedelta(days=1)
         vevent.add("dtstart", start.date())
         vevent.add("dtend", end_date)
@@ -148,8 +147,8 @@ def _from_ical(vevent, source, household_id):
         start_time = datetime(dtstart.year, dtstart.month, dtstart.day, tzinfo=tz)
         dtend_prop = vevent.get("dtend")
         if dtend_prop:
-            # Undo the exclusive-end-date convention back to our inclusive
-            # one, same as google_sync.py's _from_google.
+            # Undo the exclusive-end-date convention back to our
+            # inclusive one.
             last_day = dtend_prop.dt - timedelta(days=1)
             last_day = max(last_day, dtstart)
             end_time = datetime(last_day.year, last_day.month, last_day.day, 23, 59, tzinfo=tz)
@@ -301,16 +300,14 @@ def pull_remote(supabase, household_id, source):
 
     for uid, row in remote_rows.items():
         existing = existing_by_uid.get(uid)
-        # Don't clobber a local edit that hasn't been pushed yet -- same
-        # rule as google_sync.py's pull_remote.
+        # Don't clobber a local edit that hasn't been pushed yet.
         if existing and existing["sync_state"] != "synced":
             continue
 
         # person_id is deliberately absent from `row` and only ever set
         # here on first insert, defaulting to the source's assigned
-        # person -- see the identical note in google_sync.py. CalDAV has
-        # no concept of "which household member", so an update must
-        # never touch it, or every pull would stomp a person
+        # person. CalDAV has no concept of "which household member",
+        # so an update must never touch it, or every pull would stomp a person
         # reassignment made in the app back to this source's default.
         if existing:
             if row_unchanged(existing, row):
