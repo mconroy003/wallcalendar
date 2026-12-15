@@ -77,7 +77,7 @@ function demoData() {
     },
   ]
   const sources = [
-    { id: 's1', label: 'Family (Google)', kind: 'google', writable: true },
+    { id: 's1', label: 'Family (iCloud)', kind: 'icloud', writable: true },
   ]
   const recipes = [
     {
@@ -280,13 +280,13 @@ export function useCalendarData() {
   }, [demoMode, loadAll])
 
   // The one source we're allowed to write into. Events created here get
-  // queued as pending_create; the Pi's sync job pushes them to Google on its
+  // queued as pending_create; the Pi's sync job pushes them to iCloud on its
   // next run, which is what makes this app the single place you type things.
   const writableSource = sources.find(s => s.writable) || null
 
   const addEvent = useCallback(async (input) => {
     // Recurring events are local-only, forever -- never assigned to the
-    // writable Google source. push_pending (icloud_sync.py/google_sync.py)
+    // writable iCloud source. push_pending (icloud_sync.py)
     // pushes each pending row as one standalone VEVENT with no RRULE
     // support, so a recurring master (or worse, a per-occurrence override)
     // carrying a source_id would push as a duplicate real-calendar event.
@@ -372,7 +372,7 @@ export function useCalendarData() {
       const { data: current } = await supabase.from('events').select('sync_state').eq('id', targetId).maybeSingle()
       const rulePatch = recurrenceRulePatch(input)
       // An event still waiting on its first push stays pending_create,
-      // otherwise we'd try to update something Google has never heard of.
+      // otherwise we'd try to update something iCloud has never heard of.
       const nextState = current?.sync_state === 'pending_create'
         ? 'pending_create'
         : (current?.sync_state === 'local' ? 'local' : 'pending_update')

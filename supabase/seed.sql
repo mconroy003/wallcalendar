@@ -52,14 +52,10 @@ begin
   insert into settings (household_id, sleep_start, sleep_end, weather_lat, weather_lon)
     values (v_household_id, '22:00', '07:00', 41.8461, -88.3084);
 
-  -- 7. Placeholder for your writable Google calendar. Fill in the calendar id
-  --    after running `python sync/google_auth.py`, which prints your calendar
-  --    ids. This is the source new events get written into, which is what
-  --    makes this app the single place you add things.
-  insert into calendar_sources (household_id, label, kind, google_calendar_id, writable)
-    values (v_household_id, 'Family', 'google', 'REPLACE_WITH_CALENDAR_ID', true);
+  -- No calendar source is created here. Add your iCloud calendar once you have
+  -- its CalDAV URL (README, step 4). Events added before then are saved here but not synced.
 
-  -- 8. Register this screen.
+  -- 7. Register this screen.
   insert into devices (household_id, name) values (v_household_id, 'Kitchen wall');
 
   raise notice 'Household created: %', v_household_id;
