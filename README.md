@@ -122,6 +122,12 @@ pulled in from iCloud, never overwritten on later syncs -- CalDAV has no
 concept of "which household member," so reassigning who an event belongs to
 in the app sticks instead of getting stomped back on the next sync.
 
+**Why iCloud?** The first version synced both ways with Google Calendar through
+its API, using sync tokens to fetch only what had changed. I replaced it with
+iCloud over CalDAV, which needs only an app-specific password instead of
+Google's OAuth setup. The [original Google sync code](https://github.com/mconroy003/wallcalendar/blob/a1e94ec3cab5d73d46a9449a3e3af46bbe7553ed/sync/google_sync.py)
+is still in the history.
+
 **Read-only calendars.** Any source with `writable = false` -- a work Outlook
 feed, a school calendar -- still flows in, but the editor shows those events
 greyed out with a note to edit them in their own calendar. That's deliberate:
