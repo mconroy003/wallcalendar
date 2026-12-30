@@ -77,7 +77,7 @@ function demoData() {
     },
   ]
   const sources = [
-    { id: 's1', label: 'Family (Google)', kind: 'google', writable: true },
+    { id: 's1', label: 'Family (iCloud)', kind: 'icloud', writable: true },
   ]
   const recipes = [
     {
@@ -280,7 +280,7 @@ export function useCalendarData() {
   }, [demoMode, loadAll])
 
   // The one source we're allowed to write into. Events created here get
-  // queued as pending_create; the Pi's sync job pushes them to Google on its
+  // queued as pending_create; the Pi's sync job pushes them to iCloud on its
   // next run, which is what makes this app the single place you type things.
   const writableSource = sources.find(s => s.writable) || null
 
